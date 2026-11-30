@@ -1,0 +1,21 @@
+#!/bin/sh
+# Install a kernel update archive created by mk-kernel.sh
+#   usage: kinstall kernel-<version>.tar.gz   (then reboot manually)
+set -e
+TAR=$1
+DTB=stm32mp157a-dk1.dtb
+[ "$(id -u)" = 0 ] || { echo "kinstall: must be run as root" >&2; exit 1; }
+[ -f "$TAR" ] || { echo "usage: kinstall kernel-<version>.tar.gz" >&2; exit 1; }
+tar -tzf "$TAR" boot/zImage >/dev/null 2>&1 || { echo "kinstall: $TAR has no boot/zImage" >&2; exit 1; }
+
+# keep the currently installed kernel as fallback ('old' in the U-Boot menu)
+for f in zImage $DTB; do
+	[ -f /boot/$f ] && cp -p /boot/$f /boot/$f.old
+done
+
+tar -C / --no-same-owner --keep-directory-symlink -xzf "$TAR"
+sync
+echo "installed:"
+tar -tzf "$TAR" | grep -E '^usr/lib/modules/[^/]+/$'
+echo "running:   $(uname -r)"
+echo "-> reboot to activate (fallback: select 'old' in the U-Boot menu)"

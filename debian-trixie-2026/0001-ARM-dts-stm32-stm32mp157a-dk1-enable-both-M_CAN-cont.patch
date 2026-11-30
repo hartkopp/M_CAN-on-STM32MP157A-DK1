@@ -1,0 +1,95 @@
+From 39569d0f59a60d4d6ccd5ab3ddec0112b83d106a Mon Sep 17 00:00:00 2001
+From: Oliver Hartkopp <socketcan@hartkopp.net>
+Date: Fri, 27 Nov 2026 17:23:48 +0000
+Subject: [PATCH] ARM: dts: stm32: stm32mp157a-dk1: enable both M_CAN
+ controllers on CN2
+
+Route the pins of the two Bosch M_CAN (FDCAN) IP cores to the
+Raspberry Pi compatible CN2 GPIO connector of the STM32MP157A-DK1
+so that external CAN FD transceivers (e.g. MCP2562FD) can be attached:
+
+  FDCAN1: PA12 (TX) -> CN2 pin 03, PA11 (RX) -> CN2 pin 05
+  FDCAN2: PB13 (TX) -> CN2 pin 36, PB12 (RX) -> CN2 pin 10
+
+m_can1 uses the existing m_can1_pins_b group. For m_can2 a new pin
+group m_can2_pins_b (PB13/PB12) is added, as the existing
+m_can2_pins_a uses PB5 for CAN2_RX which is not available on CN2.
+
+The pins are shared with I2C5 and USART3 which are both disabled in
+stm32mp15xx-dkx.dtsi, so there is no conflict.
+
+See "Discovery kits with STM32MP157 MPUs - User manual" (UM2534).
+
+Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
+---
+ arch/arm/boot/dts/st/stm32mp15-pinctrl.dtsi | 22 ++++++++++++++++++++
+ arch/arm/boot/dts/st/stm32mp157a-dk1.dts    | 23 +++++++++++++++++++++
+ 2 files changed, 45 insertions(+)
+
+diff --git a/arch/arm/boot/dts/st/stm32mp15-pinctrl.dtsi b/arch/arm/boot/dts/st/stm32mp15-pinctrl.dtsi
+index 4480bc5292..b965a7f559 100644
+--- a/arch/arm/boot/dts/st/stm32mp15-pinctrl.dtsi
++++ b/arch/arm/boot/dts/st/stm32mp15-pinctrl.dtsi
+@@ -1586,6 +1586,28 @@ pins {
+ 		};
+ 	};
+ 
++	/omit-if-no-ref/
++	m_can2_pins_b: m-can2-1 {
++		pins1 {
++			pinmux = <STM32_PINMUX('B', 13, AF9)>; /* CAN2_TX */
++			slew-rate = <1>;
++			drive-push-pull;
++			bias-disable;
++		};
++		pins2 {
++			pinmux = <STM32_PINMUX('B', 12, AF9)>; /* CAN2_RX */
++			bias-disable;
++		};
++	};
++
++	/omit-if-no-ref/
++	m_can2_sleep_pins_b: m_can2-sleep-1 {
++		pins {
++			pinmux = <STM32_PINMUX('B', 13, ANALOG)>, /* CAN2_TX */
++				 <STM32_PINMUX('B', 12, ANALOG)>; /* CAN2_RX */
++		};
++	};
++
+ 	/omit-if-no-ref/
+ 	pwm1_pins_a: pwm1-0 {
+ 		pins {
+diff --git a/arch/arm/boot/dts/st/stm32mp157a-dk1.dts b/arch/arm/boot/dts/st/stm32mp157a-dk1.dts
+index 0da3667ab1..5f091efc2f 100644
+--- a/arch/arm/boot/dts/st/stm32mp157a-dk1.dts
++++ b/arch/arm/boot/dts/st/stm32mp157a-dk1.dts
+@@ -23,3 +23,26 @@ chosen {
+ 		stdout-path = "serial0:115200n8";
+ 	};
+ };
++
++/*
++ * FDCAN1/FDCAN2 routed to the CN2 (Raspberry Pi compatible) GPIO connector.
++ * External CAN FD transceivers (e.g. MCP2562FD) have to be attached:
++ *
++ * FDCAN1: PA12 (TX) -> CN2 pin 03, PA11 (RX) -> CN2 pin 05 (shared with I2C5)
++ * FDCAN2: PB13 (TX) -> CN2 pin 36, PB12 (RX) -> CN2 pin 10 (shared with USART3)
++ *
++ * I2C5 and USART3 are disabled in stm32mp15xx-dkx.dtsi, so there is no conflict.
++ */
++&m_can1 {
++	pinctrl-names = "default", "sleep";
++	pinctrl-0 = <&m_can1_pins_b>;
++	pinctrl-1 = <&m_can1_sleep_pins_b>;
++	status = "okay";
++};
++
++&m_can2 {
++	pinctrl-names = "default", "sleep";
++	pinctrl-0 = <&m_can2_pins_b>;
++	pinctrl-1 = <&m_can2_sleep_pins_b>;
++	status = "okay";
++};
+-- 
+2.43.0
+
