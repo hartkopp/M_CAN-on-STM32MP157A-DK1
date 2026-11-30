@@ -17,23 +17,22 @@ Two CAN FD transceivers sticked on an old IDE cable
 
 ### Software setup
 
-In fact the STM wiki is very good and up-to-date, so it can be followed to set up your system to build your own Linux kernel: [Installing the Linux kernel](https://wiki.st.com/stm32mpu/wiki/STM32MP1_Developer_Package#Installing_the_Linux_kernel)
+The hardware setup below stays the same - the software setup depends on the
+Linux distribution and kernel you want to run on the board:
 
-The key points:
-* Install the SDK
-* Install the Linux kernel source
+* **[Debian Trixie with a mainline kernel (2026)](DebianTrixie2026.md)** (recommended)
+  Debian 13 (or Debian testing *forky*), a current mainline Linux kernel and
+  U-Boot. Minimal system with serial console, ethernet, ssh, CAN tools and a
+  native build environment. Covers building the SD card image, a slim kernel
+  configuration and a fast kernel update workflow.
+  Files: [debian-trixie-2026](/debian-trixie-2026)
 
-**Before compiling the kernel** with the cross compiler from the SDK **the following 3 patches need to be copied** to the **existing 30 patches** in the `linux-stm32mp-4.19-r0` directory:
+* **[OpenSTLinux with the ST 4.19 kernel (2020)](OpenSTLinux2020.md)** (historical)
+  The original 2020 setup based on the ST Developer Package.
+  Files: [openstlinux-2020/patches](/openstlinux-2020/patches)
 
-* [0031-stm32mp157a-dk1-dts-add-two-M_CAN-pin-assignment-sup.patch](/patches/0031-stm32mp157a-dk1-dts-add-two-M_CAN-pin-assignment-sup.patch) (dts tree mod: route CAN pins to CN2)
-* [0032-stm32mp157a-dk1-config-fix-CAN-driver-support.patch](/patches/0032-stm32mp157a-dk1-config-fix-CAN-driver-support.patch) (modification of default config for *better* CAN support)
-* [0033-can-m_can-implement-errata-Needless-activation-of-MR.patch](/patches/0033-can-m_can-implement-errata-Needless-activation-of-MR.patch) ([missing M_CAN patch](https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/commit?h=linux-4.19.y&id=486954277fc1e18da5cf6c3110296b443cdecbaa) from [4.19.y stable](https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/log/?h=linux-4.19.y) tree)
-
-These 3 patches can be found in the [patches](/patches) directory.
-
-**After copying the 3 patches** to the `linux-stm32mp-4.19-r0` directory just follow the steps in the [README.HOW_TO.txt](https://wiki.st.com/stm32mpu/nsfr_img_auth.php/b/b9/Linux.README.HOW_TO.txt) which can also be found in that directory to **build and finally install** the new kernel on the target.
-
-The STM wiki states: **The README.HOW_TO.txt helper file is THE reference for the Linux kernel build** - and they are right.
+Both setups route the CAN pins to the CN2 connector exactly as described below,
+so the same transceiver hardware works with both of them.
 
 ### Hardware setup
 
@@ -91,6 +90,6 @@ Many thanks to [Alexandre Torgue](https://git.kernel.org/pub/scm/linux/kernel/gi
 Please let me know if you find any mismatch between the description above and the photo below. It should tell the same.
 This description has been summarized to my best knowledge. If you are unsure please double check with the STM documentation. If you can't solder things ask someone else. **You can use this description as-is at your own risk!**
 
-Oliver Hartkoppp 2020-01-28
+Oliver Hartkoppp 2020-01-28 (software setup updated 2026-11)
 
 ![Ugly-sketch](/pictures/MCAN-TRX-Schematic.jpg)
