@@ -1,0 +1,78 @@
+From 0b154050b5f2b0ea7c0873cdc63c145bb3b19581 Mon Sep 17 00:00:00 2001
+From: Oliver Hartkopp <socketcan@hartkopp.net>
+Date: Tue, 1 Dec 2026 09:46:29 +0000
+Subject: [PATCH] ARM: dts: stm32: stm32mp157a-dk1: use HSE as FDCAN kernel
+ clock
+
+The boot loader selects PLL4R (74.25 MHz) as FDCAN kernel clock on the
+STM32MP157A-DK1. With this clock rate the common CAN bitrates can not be
+configured exactly, e.g. 500 kbit/s results in 498322 bit/s (0.33% error)
+and the CAN FD data bitrates get even worse.
+
+Switch the FDCAN kernel clock to the 24 MHz HSE oscillator, which allows
+exact bitrates for 125/250/500 kbit/s and 1/2/4 Mbit/s.
+
+The SCMI variant keeps the default as the HSE is owned by the secure
+world there.
+
+Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
+---
+ arch/arm/boot/dts/st/stm32mp157a-dk1-scmi.dts | 11 +++++++++++
+ arch/arm/boot/dts/st/stm32mp157a-dk1.dts      |  8 ++++++++
+ 2 files changed, 19 insertions(+)
+
+diff --git a/arch/arm/boot/dts/st/stm32mp157a-dk1-scmi.dts b/arch/arm/boot/dts/st/stm32mp157a-dk1-scmi.dts
+index 53e40e2f77..de7c336424 100644
+--- a/arch/arm/boot/dts/st/stm32mp157a-dk1-scmi.dts
++++ b/arch/arm/boot/dts/st/stm32mp157a-dk1-scmi.dts
+@@ -58,6 +58,17 @@ &m4_rproc {
+ 	reset-names = "mcu_rst", "hold_boot";
+ };
+ 
++/* the HSE is owned by the secure world - keep the default FDCAN clock */
++&m_can1 {
++	/delete-property/ assigned-clocks;
++	/delete-property/ assigned-clock-parents;
++};
++
++&m_can2 {
++	/delete-property/ assigned-clocks;
++	/delete-property/ assigned-clock-parents;
++};
++
+ &mdma1 {
+ 	resets = <&scmi_reset RST_SCMI_MDMA>;
+ };
+diff --git a/arch/arm/boot/dts/st/stm32mp157a-dk1.dts b/arch/arm/boot/dts/st/stm32mp157a-dk1.dts
+index 5f091efc2f..8da9f20368 100644
+--- a/arch/arm/boot/dts/st/stm32mp157a-dk1.dts
++++ b/arch/arm/boot/dts/st/stm32mp157a-dk1.dts
+@@ -32,11 +32,17 @@ chosen {
+  * FDCAN2: PB13 (TX) -> CN2 pin 36, PB12 (RX) -> CN2 pin 10 (shared with USART3)
+  *
+  * I2C5 and USART3 are disabled in stm32mp15xx-dkx.dtsi, so there is no conflict.
++ *
++ * The FDCAN kernel clock is switched to the 24 MHz HSE oscillator. The default
++ * PLL4R (74.25 MHz) does not allow exact CAN bitrates (e.g. 498322 bit/s
++ * instead of 500 kbit/s).
+  */
+ &m_can1 {
+ 	pinctrl-names = "default", "sleep";
+ 	pinctrl-0 = <&m_can1_pins_b>;
+ 	pinctrl-1 = <&m_can1_sleep_pins_b>;
++	assigned-clocks = <&rcc FDCAN_K>;
++	assigned-clock-parents = <&rcc CK_HSE>;
+ 	status = "okay";
+ };
+ 
+@@ -44,5 +50,7 @@ &m_can2 {
+ 	pinctrl-names = "default", "sleep";
+ 	pinctrl-0 = <&m_can2_pins_b>;
+ 	pinctrl-1 = <&m_can2_sleep_pins_b>;
++	assigned-clocks = <&rcc FDCAN_K>;
++	assigned-clock-parents = <&rcc CK_HSE>;
+ 	status = "okay";
+ };
+-- 
+2.43.0
+

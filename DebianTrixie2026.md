@@ -256,27 +256,31 @@ git -C ~/linux worktree add -b dk1-can $PWD/linux origin/master
   `git -C ~/linux worktree remove $PWD/linux` (or run
   `git -C ~/linux worktree prune` afterwards).
 
-### Apply the device tree patch
+### Apply the device tree patches
 
-Apply the patch as first commit on `dk1-can` and go back to the project
+Apply the two patches as first commits on `dk1-can` and go back to the project
 directory:
 
 ```bash
 cd linux
 ```
 ```bash
-git am ../0001-ARM-dts-stm32-stm32mp157a-dk1-enable-both-M_CAN-cont.patch
+git am ../0001-ARM-dts-stm32-stm32mp157a-dk1-enable-both-M_CAN-cont.patch ../0002-ARM-dts-stm32-stm32mp157a-dk1-use-HSE-as-FDCAN-kerne.patch
 ```
 ```bash
 cd ..
 ```
 
-`git -C linux log --oneline -2` shows the patch on top of the mainline commit.
+`git -C linux log --oneline -3` shows the patches on top of the mainline commit.
 
-The patch enables `m_can1` (PA12/PA11, existing group `m_can1_pins_b`) and
-`m_can2` with a new pin group `m_can2_pins_b` (PB13/PB12) in
-`stm32mp157a-dk1.dts`. The existing mainline group `m_can2_pins_a` uses PB5 as
-CAN2_RX, which is not available on CN2.
+* **0001** enables `m_can1` (PA12/PA11, existing group `m_can1_pins_b`) and
+  `m_can2` with a new pin group `m_can2_pins_b` (PB13/PB12) in
+  `stm32mp157a-dk1.dts`. The existing mainline group `m_can2_pins_a` uses PB5
+  as CAN2_RX, which is not available on CN2.
+* **0002** switches the FDCAN kernel clock from PLL4R (74.25 MHz, set by
+  U-Boot) to the 24 MHz HSE oscillator. With 74.25 MHz the usual bitrates are
+  not exact (500 kbit/s becomes 498322 bit/s), with 24 MHz 125/250/500 kbit/s
+  and 1/2/4 Mbit/s are exact. The `-scmi` device tree keeps the default clock.
 
 ### Configuration
 
@@ -498,6 +502,7 @@ m_can_platform 4400e000.can can0: device registered (irq=74, version=32)
 m_can_platform 4400f000.can can1: device registered (irq=75, version=32)
 ```
 
+The CAN clock is 24 MHz (`clock 24000000` in `ip -d link show can0`).
 Configure CAN FD with 500 kbit/s arbitration and 2 Mbit/s data bitrate (as user root):
 
 ```bash
