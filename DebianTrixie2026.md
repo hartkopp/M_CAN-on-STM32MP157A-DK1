@@ -2,7 +2,8 @@
 
 This guide sets up the STM32MP157A-DK1 with
 
-* **Debian 13 "trixie"** (armhf) - or Debian testing *forky*, see [below](#debian-forky)
+* **Debian 13 "trixie"** (armhf) - or Debian testing *forky* (tested as well),
+  see [below](#debian-forky)
 * a current **mainline Linux kernel** (tested with 7.4-rc5) with both M_CAN
   controllers routed to the CN2 connector (`can0`, `can1`)
 * mainline **U-Boot** (tested with v2026.10)
@@ -645,6 +646,11 @@ the root filesystem with forky directly (as user root):
 ```bash
 SUITE=forky ./mk-rootfs.sh
 ```
+
+This has been tested: the rest of the setup (SD card, first boot, stage 2,
+kernel updates) is exactly the same as for trixie. The apt sources then only
+contain the `forky` suite - testing has no separate `-updates` and `-security`
+suites.
 
 or upgrade an existing trixie system on the board: replace the `Suites:` line in
 `/etc/apt/sources.list.d/debian.sources` with `Suites: forky`, remove the
