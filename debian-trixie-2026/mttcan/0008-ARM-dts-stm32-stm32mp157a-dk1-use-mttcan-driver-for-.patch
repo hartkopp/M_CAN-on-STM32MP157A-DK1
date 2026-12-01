@@ -1,7 +1,7 @@
 From 3eed5b81ba8a6661d131887d983f7caf41b7f221 Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Tue, 1 Dec 2026 18:14:43 +0000
-Subject: [PATCH 08/18] ARM: dts: stm32: stm32mp157a-dk1: use mttcan driver for
+Subject: [PATCH 08/19] ARM: dts: stm32: stm32mp157a-dk1: use mttcan driver for
  FDCAN1
 
 FDCAN1 of the STM32MP15 is a Bosch M_TTCAN (M_CAN with time-triggered

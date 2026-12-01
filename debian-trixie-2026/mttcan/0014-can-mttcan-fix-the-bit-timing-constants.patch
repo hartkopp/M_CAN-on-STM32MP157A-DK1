@@ -1,7 +1,7 @@
 From 9ab235643ca8a5903d297afc743d8acbaaa72d7f Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Tue, 1 Dec 2026 20:00:29 +0000
-Subject: [PATCH 14/18] can: mttcan: fix the bit timing constants
+Subject: [PATCH 14/19] can: mttcan: fix the bit timing constants
 
 The NVIDIA bit timing constants use the register field ranges instead
 of the resulting bit timing values (register field + 1): tseg2_min = 0

@@ -1,7 +1,7 @@
 From 2e5ed6627dc3c018a6eb7040d01576941eccbe23 Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Tue, 1 Dec 2026 19:58:49 +0000
-Subject: [PATCH 12/18] can: mttcan: use rx-offload instead of the HAL message
+Subject: [PATCH 12/19] can: mttcan: use rx-offload instead of the HAL message
  lists
 
 The NVIDIA HAL copies every received message into a list element

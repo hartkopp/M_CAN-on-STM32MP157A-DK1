@@ -1,7 +1,7 @@
 From d22dd79003592f4c772fc1eab7498c61cdf15f42 Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Tue, 1 Dec 2026 20:33:20 +0000
-Subject: [PATCH 18/18] can: mttcan: fix double counting of received frames
+Subject: [PATCH 18/19] can: mttcan: fix double counting of received frames
 
 can_rx_offload_napi_poll() counts rx_packets and rx_bytes for every
 delivered skb (except error frames). mttcan_read_frame() counted the

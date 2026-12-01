@@ -1,7 +1,7 @@
 From 71c1de79024a8abc3f36f21afb737c23ee60757e Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Tue, 1 Dec 2026 20:02:23 +0000
-Subject: [PATCH 17/18] can: mttcan: merge the HAL controller struct into
+Subject: [PATCH 17/19] can: mttcan: merge the HAL controller struct into
  mttcan_priv
 
 The NVIDIA HAL keeps the controller state in its own struct
