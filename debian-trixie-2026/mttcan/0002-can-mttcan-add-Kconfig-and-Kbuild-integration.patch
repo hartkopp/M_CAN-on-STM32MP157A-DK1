@@ -1,0 +1,87 @@
+From be331b6ca8ff9ff82f157179451a436cbe34dd5c Mon Sep 17 00:00:00 2001
+From: Oliver Hartkopp <socketcan@hartkopp.net>
+Date: Tue, 1 Dec 2026 14:26:48 +0000
+Subject: [PATCH 2/2] can: mttcan: add Kconfig and Kbuild integration
+
+Hook the imported NVIDIA mttcan driver into the CAN driver Kconfig and
+Kbuild infrastructure:
+
+- add CONFIG_CAN_MTTCAN (tristate) in drivers/net/can/mttcan/Kconfig
+- replace the out-of-tree 'obj-m := mttcan.o' with
+  'obj-$(CONFIG_CAN_MTTCAN) += mttcan.o'
+- add the mttcan/ directory to drivers/net/can/{Kconfig,Makefile}
+
+The driver does not yet build on ARM32/mainline. The required fixes
+follow in separate commits.
+
+Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
+---
+ drivers/net/can/Kconfig         |  1 +
+ drivers/net/can/Makefile        |  1 +
+ drivers/net/can/mttcan/Kconfig  | 16 ++++++++++++++++
+ drivers/net/can/mttcan/Makefile |  2 +-
+ 4 files changed, 19 insertions(+), 1 deletion(-)
+ create mode 100644 drivers/net/can/mttcan/Kconfig
+
+diff --git a/drivers/net/can/Kconfig b/drivers/net/can/Kconfig
+index a8fad6fe5..d0939acef 100644
+--- a/drivers/net/can/Kconfig
++++ b/drivers/net/can/Kconfig
+@@ -250,6 +250,7 @@ source "drivers/net/can/esd/Kconfig"
+ source "drivers/net/can/ifi_canfd/Kconfig"
+ source "drivers/net/can/m_can/Kconfig"
+ source "drivers/net/can/mscan/Kconfig"
++source "drivers/net/can/mttcan/Kconfig"
+ source "drivers/net/can/peak_canfd/Kconfig"
+ source "drivers/net/can/rcar/Kconfig"
+ source "drivers/net/can/rockchip/Kconfig"
+diff --git a/drivers/net/can/Makefile b/drivers/net/can/Makefile
+index 4010d17f8..70c23e2a8 100644
+--- a/drivers/net/can/Makefile
++++ b/drivers/net/can/Makefile
+@@ -29,6 +29,7 @@ obj-$(CONFIG_CAN_JANZ_ICAN3)	+= janz-ican3.o
+ obj-$(CONFIG_CAN_KVASER_PCIEFD)	+= kvaser_pciefd/
+ obj-$(CONFIG_CAN_MSCAN)		+= mscan/
+ obj-$(CONFIG_CAN_M_CAN)		+= m_can/
++obj-$(CONFIG_CAN_MTTCAN)	+= mttcan/
+ obj-$(CONFIG_CAN_PEAK_PCIEFD)	+= peak_canfd/
+ obj-$(CONFIG_CAN_SJA1000)	+= sja1000/
+ obj-$(CONFIG_CAN_SUN4I)		+= sun4i_can.o
+diff --git a/drivers/net/can/mttcan/Kconfig b/drivers/net/can/mttcan/Kconfig
+new file mode 100644
+index 000000000..e3925cb2c
+--- /dev/null
++++ b/drivers/net/can/mttcan/Kconfig
+@@ -0,0 +1,16 @@
++# SPDX-License-Identifier: GPL-2.0-only
++config CAN_MTTCAN
++	tristate "Bosch M_TTCAN support (NVIDIA mttcan driver, experimental)"
++	depends on OF && HAS_IOMEM
++	depends on ARCH_TEGRA || ARCH_STM32 || COMPILE_TEST
++	help
++	  Say Y here if you want support for the Bosch M_TTCAN CAN controller
++	  including its time-triggered CAN (TTCAN, ISO 11898-4) extension.
++
++	  This driver is based on the NVIDIA out-of-tree mttcan driver and is
++	  intended for experiments with the TTCAN features, e.g. on the
++	  FDCAN1 controller of the STM32MP15 SoC. For plain CAN/CAN FD
++	  operation of M_CAN based controllers use the M_CAN driver.
++
++	  To compile this driver as a module, choose M here: the module
++	  will be called mttcan.
+diff --git a/drivers/net/can/mttcan/Makefile b/drivers/net/can/mttcan/Makefile
+index e8b0c525d..2eb9ef5f9 100644
+--- a/drivers/net/can/mttcan/Makefile
++++ b/drivers/net/can/mttcan/Makefile
+@@ -1,7 +1,7 @@
+ # SPDX-FileCopyrightText: Copyright (c) 2022-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ # SPDX-License-Identifier: GPL-2.0-only
+ 
+-obj-m := mttcan.o
++obj-$(CONFIG_CAN_MTTCAN) += mttcan.o
+ 
+ mttcan-y = native/m_ttcan_linux.o native/m_ttcan_sys.o hal/m_ttcan.o
+ mttcan-y += hal/m_ttcan_intr.o hal/m_ttcan_list.o hal/m_ttcan_ram.o
+-- 
+2.43.0
+
