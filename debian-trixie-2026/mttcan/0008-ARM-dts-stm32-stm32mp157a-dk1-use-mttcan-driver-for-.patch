@@ -1,0 +1,64 @@
+From 3eed5b81ba8a6661d131887d983f7caf41b7f221 Mon Sep 17 00:00:00 2001
+From: Oliver Hartkopp <socketcan@hartkopp.net>
+Date: Tue, 1 Dec 2026 18:14:43 +0000
+Subject: [PATCH 8/8] ARM: dts: stm32: stm32mp157a-dk1: use mttcan driver for
+ FDCAN1
+
+FDCAN1 of the STM32MP15 is a Bosch M_TTCAN (M_CAN with time-triggered
+extension). Switch FDCAN1 to the experimental mttcan driver by setting
+the compatible "st,stm32mp15-mttcan" and add the configuration required
+by this driver:
+
+- mram-params: message RAM layout within the FDCAN1 part of the shared
+  message RAM (0x0000 - 0x13ff) including 64 trigger memory elements
+- tx-config: 16 element Tx FIFO for event-driven operation (dedicated
+  Tx buffers are needed for time-triggered operation)
+- rx-config: 64 byte data fields for CAN FD
+
+FDCAN2 (M_CAN) is still handled by the M_CAN driver.
+
+Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
+---
+ arch/arm/boot/dts/st/stm32mp157a-dk1.dts | 26 ++++++++++++++++++++++++
+ 1 file changed, 26 insertions(+)
+
+diff --git a/arch/arm/boot/dts/st/stm32mp157a-dk1.dts b/arch/arm/boot/dts/st/stm32mp157a-dk1.dts
+index 8da9f2036..32ae5f2d0 100644
+--- a/arch/arm/boot/dts/st/stm32mp157a-dk1.dts
++++ b/arch/arm/boot/dts/st/stm32mp157a-dk1.dts
+@@ -46,6 +46,32 @@ &m_can1 {
+ 	status = "okay";
+ };
+ 
++/*
++ * FDCAN1 is a Bosch M_TTCAN (M_CAN with time-triggered extension): use the
++ * experimental mttcan driver instead of the M_CAN driver.
++ *
++ * mram-params (message RAM of FDCAN1: 0x0000 - 0x13ff, element sizes as
++ * calculated by the mttcan driver):
++ *   SIDF  16 x  4 = 64     @ 0x0000
++ *   XIDF  16 x  8 = 128    @ 0x0040
++ *   RXF0  32 x 72 = 2304   @ 0x00c0
++ *   RXF1   0, RXB 0
++ *   TXE   16 x  8 = 128    @ 0x09c0
++ *   TXB   16 x 72 = 1152   @ 0x0a40
++ *   TMC   64 x  8 = 512    @ 0x0ec0 (trigger memory)
++ *   end                    @ 0x10c0
++ *
++ * tx-config: 16 element Tx FIFO for event-driven operation. For
++ * time-triggered operation (tt-param = <1 0>) dedicated Tx buffers are
++ * required instead: tx-config = <16 0 0 64>.
++ */
++&m_can1 {
++	compatible = "st,stm32mp15-mttcan";
++	mram-params = <0 16 16 32 0 0 16 16 64>;
++	tx-config = <0 16 0 64>;
++	rx-config = <64 64 64>;
++};
++
+ &m_can2 {
+ 	pinctrl-names = "default", "sleep";
+ 	pinctrl-0 = <&m_can2_pins_b>;
+-- 
+2.43.0
+

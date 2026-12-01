@@ -1,0 +1,125 @@
+From 5468c4f5f3e1b71344122199b12b654517b0fc49 Mon Sep 17 00:00:00 2001
+From: Oliver Hartkopp <socketcan@hartkopp.net>
+Date: Tue, 1 Dec 2026 18:13:06 +0000
+Subject: [PATCH 6/8] can: mttcan: fix error handling in probe
+
+Several error paths in mttcan_probe() return success or leak resources:
+
+- most error paths do not set 'ret', so the probe function returns 0
+  after freeing the CAN device (controller reset, clock setup, missing
+  tx-config/rx-config/mram-params, allocation of the controller struct)
+- devm_ioremap_resource() returns an ERR_PTR(), not NULL, on failure,
+  and the error path did not free the CAN device
+- the clocks are not disabled when mttcan_hw_init() fails
+- the error code of platform_get_irq() (e.g. -EPROBE_DEFER) is replaced
+  by -ENODEV
+
+Set the error codes, check the ioremap results with IS_ERR(), add the
+missing exit label to disable the clocks and return the IRQ error code.
+
+Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
+---
+ drivers/net/can/mttcan/native/m_ttcan_linux.c | 30 +++++++++++--------
+ 1 file changed, 17 insertions(+), 13 deletions(-)
+
+diff --git a/drivers/net/can/mttcan/native/m_ttcan_linux.c b/drivers/net/can/mttcan/native/m_ttcan_linux.c
+index 38e60f4f6..8105422d5 100644
+--- a/drivers/net/can/mttcan/native/m_ttcan_linux.c
++++ b/drivers/net/can/mttcan/native/m_ttcan_linux.c
+@@ -1727,9 +1727,8 @@ static int mttcan_probe(struct platform_device *pdev)
+ 
+ 	/* get the platform data */
+ 	irq = platform_get_irq(pdev, 0);
+-	if (irq <= 0) {
+-		ret = -ENODEV;
+-		dev_err(&pdev->dev, "IRQ not defined\n");
++	if (irq < 0) {
++		ret = irq;
+ 		goto exit;
+ 	}
+ 
+@@ -1760,7 +1759,8 @@ static int mttcan_probe(struct platform_device *pdev)
+ 		goto exit_free_can;
+ 	}
+ 
+-	if (mttcan_controller_reset(priv)) {
++	ret = mttcan_controller_reset(priv);
++	if (ret) {
+ 		dev_err(&pdev->dev, "Controller reset failed\n");
+ 		goto exit_free_can;
+ 	}
+@@ -1769,14 +1769,15 @@ static int mttcan_probe(struct platform_device *pdev)
+ 	xregs = devm_ioremap_resource(&pdev->dev, ext_res);
+ 	mram_addr = devm_ioremap_resource(&pdev->dev, mesg_ram);
+ 
+-	if (!mram_addr || !xregs || !regs) {
++	if (IS_ERR(mram_addr) || IS_ERR(xregs) || IS_ERR(regs)) {
+ 		dev_err(&pdev->dev, "failed to map can port\n");
+ 		ret = -ENOMEM;
+-		goto exit;
++		goto exit_free_can;
+ 	}
+ 
+-	if (set_can_clk_src_and_rate(priv))
+-		goto exit_free_device;
++	ret = set_can_clk_src_and_rate(priv);
++	if (ret)
++		goto exit_free_can;
+ 
+ 	/* set device-tree properties */
+ 	priv->gpio_can_en.gpio = devm_gpiod_get_optional(&pdev->dev,
+@@ -1792,20 +1793,21 @@ static int mttcan_probe(struct platform_device *pdev)
+ 		pr_info("TT CAN feature is not supported\n");
+ 	}
+ 
++	ret = -EINVAL;
+ 	if (of_property_read_u32_array(np, "tx-config",
+ 		priv->tx_conf, TX_CONF_MAX)) {
+ 		dev_err(priv->device, "tx-config missing\n");
+-		goto exit_free_device;
++		goto exit_free_can;
+ 	}
+ 	if (of_property_read_u32_array(np, "rx-config",
+ 		priv->rx_conf, RX_CONF_MAX)) {
+ 		dev_err(priv->device, "rx-config missing\n");
+-		goto exit_free_device;
++		goto exit_free_can;
+ 	}
+ 	if (of_property_read_u32_array(np, "mram-params",
+ 			priv->mram_param, MTT_CAN_MAX_MRAM_ELEMS)) {
+ 		dev_err(priv->device, "mram-param missing\n");
+-		goto exit_free_device;
++		goto exit_free_can;
+ 	}
+ 
+ 	/* allocate controller struct memory and set fields */
+@@ -1815,7 +1817,8 @@ static int mttcan_probe(struct platform_device *pdev)
+ 	if (!priv->ttcan) {
+ 		dev_err(priv->device,
+ 			"cannot allocate memory for ttcan_controller\n");
+-		goto exit_free_device;
++		ret = -ENOMEM;
++		goto exit_free_can;
+ 	}
+ 	memset(priv->ttcan, 0, sizeof(struct ttcan_controller));
+ 	priv->ttcan->base = regs;
+@@ -1844,7 +1847,7 @@ static int mttcan_probe(struct platform_device *pdev)
+ 
+ 	ret = mttcan_hw_init(priv);
+ 	if (ret)
+-		goto exit_free_device;
++		goto exit_unprepare_clock;
+ 
+ 	ret = register_mttcan_dev(dev);
+ 	if (ret) {
+@@ -1868,6 +1871,7 @@ static int mttcan_probe(struct platform_device *pdev)
+ 	unregister_mttcan_dev(dev);
+ exit_hw_deinit:
+ 	mttcan_hw_deinit(priv);
++exit_unprepare_clock:
+ 	mttcan_unprepare_clock(priv);
+ exit_free_device:
+ 	platform_set_drvdata(pdev, NULL);
+-- 
+2.43.0
+
