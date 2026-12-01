@@ -285,15 +285,17 @@ merged in this order by `mk-kernel.sh`:
 
 | Fragment | Content |
 | -------- | ------- |
-| `stm-slim.config`  | removes everything the board doesn't need: all ARM platforms except STM32MP157, graphics (DRM/FB), media, sound, touchscreen, wireless/BT/NFC, TEE, staging, PCI, ATA, MTD, IIO, USB gadget, debug info. Adds ext4 ACLs (needed by systemd-journald). |
+| `stm-slim.config`  | removes everything the board doesn't need: all ARM platforms except STM32MP157, graphics (DRM/FB), media, HDMI-CEC, sound, backlight, touchscreen/mouse, wireless/BT/NFC, EFI, SCMI, TEE, TPM, network filesystems (NFS), PCI, ATA, MTD, IIO, staging, USB gadget, DSA, and the ethernet, PHY, PMIC, regulator, RTC, serial, I2C/SPI, MMC, USB, GPIO and DMA drivers of other boards, debug info. Adds ext4 ACLs (needed by systemd-journald). |
 | `stm-can.config`   | the CAN setup, see below |
 | `stm-local.config` | optional: your own additions (not part of this repository) |
 
-The slim configuration reduces the build from ~1000 to ~260 modules and the
-update archive from 25 MB to 11 MB. Everything the board needs stays built-in:
-SD card, ethernet (DWMAC + RTL8211F PHY), serial console, PMIC/regulators,
-clocks, pinctrl, I2C, DMA, RTC, watchdog, RNG, thermal, USB host
-(EHCI/OHCI/DWC2) and USB storage, ext4, vfat, NFS.
+The slim configuration reduces `multi_v7_defconfig` from ~3000 built-in options
+and ~1000 modules to ~1050 built-in options and ~100 modules (most of them CAN,
+traffic control and crypto). Everything the DK1 needs stays: SD card, ethernet
+(DWMAC + RTL8211F PHY), serial console, STPMIC1 (regulators, power button,
+watchdog), clocks, pinctrl, I2C, SPI, DMA, RTC, watchdog, RNG, thermal, LEDs,
+USB host (EHCI/OHCI/DWC2, onboard hub, STUSB1600 USB-C) with USB storage,
+ext4 and vfat.
 
 `stm-can.config` builds everything CAN related as modules (to try out
 modules separately):
@@ -306,7 +308,7 @@ modules separately):
 | SoC | `CAN_M_CAN`, `CAN_M_CAN_PLATFORM` |
 | USB adapters | `CAN_GS_USB`, `CAN_PEAK_USB`, `CAN_8DEV_USB` |
 | traffic control | `NET_SCHED`, `NET_SCH_NETEM`, `NET_SCH_TBF`, `NET_CLS_BASIC`, `NET_CLS_U32`, `NET_EMATCH`, `NET_EMATCH_CANID` |
-| systemd | `BPF_SYSCALL`, `CGROUP_BPF`, `MEMCG` |
+| systemd | `BPF_SYSCALL`, `CGROUP_BPF`, `MEMCG`, `CGROUP_PIDS`, `CGROUP_SCHED` |
 | versioning | `LOCALVERSION_AUTO` (git hash in the kernel version) |
 
 The CAN drivers for other SoCs from `multi_v7_defconfig` (AT91, FlexCAN, SUN4I,
@@ -607,9 +609,9 @@ The board has an HDMI output (SiI9022 bridge) and an audio codec (CS42L51).
 `SND_SOC_STM32_SAI`, `SND_SOC_CS42L51_I2C`, ...) - they are only removed by
 `stm-slim.config`. To get them back:
 
-* remove the lines `# CONFIG_DRM is not set`, `# CONFIG_FB is not set`,
-  `# CONFIG_SOUND is not set` (and whatever else you need, e.g.
-  `# CONFIG_INPUT_TOUCHSCREEN is not set`) from `stm-slim.config`, or
+* remove the section *no graphics, multimedia, audio, HDMI-CEC, display
+  backlight* from `stm-slim.config` (and whatever else you need, e.g.
+  `# CONFIG_INPUT_TOUCHSCREEN is not set`), or
 * drop `stm-slim.config` completely in `mk-kernel.sh` to build the full
   `multi_v7_defconfig` (much longer build, ~25 MB archive).
 
