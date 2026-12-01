@@ -2,7 +2,7 @@
 # Create the Debian armhf rootfs (debootstrap stage 1, no qemu needed).
 # The second stage runs later on the board itself (/root/stage2.sh).
 #
-#   usage (as root):  cd $STM && ./mk-rootfs.sh
+#   usage (as user root, in the project directory):  ./mk-rootfs.sh
 #
 # Settings (environment variables, defaults in brackets):
 #   SUITE      Debian release                       [trixie]   e.g. forky
@@ -12,8 +12,8 @@
 #   LOCALES    locales to generate                  [en_US.UTF-8 de_DE.UTF-8]
 #   e.g.  SUITE=forky ROOT_PW=secret ./mk-rootfs.sh
 set -e
-STM=$(cd "$(dirname "$0")" && pwd)
-ROOTFS=$STM/rootfs
+PROJ=$(pwd)
+ROOTFS=$PROJ/rootfs
 SUITE=${SUITE:-trixie}
 ROOT_PW=${ROOT_PW:-root}
 USER_NAME=${USER_NAME:-stm}
@@ -31,7 +31,7 @@ PKGS=$PKGS,build-essential,git,pkg-config,bison,flex,libmnl-dev,libelf-dev,libca
 
 [ "$(id -u)" = 0 ] || { echo "mk-rootfs: run as root" >&2; exit 1; }
 [ -e "$ROOTFS" ] && { echo "mk-rootfs: $ROOTFS exists - remove it first" >&2; exit 1; }
-[ -x "$STM/kinstall" ] || { echo "mk-rootfs: $STM/kinstall missing" >&2; exit 1; }
+[ -x "$PROJ/kinstall" ] || { echo "mk-rootfs: no kinstall in $PROJ - run me in the project directory" >&2; exit 1; }
 
 debootstrap --foreign --arch=armhf --include="$PKGS" "$SUITE" "$ROOTFS" "$MIRROR"
 
@@ -82,7 +82,7 @@ echo "PermitRootLogin yes" > "$ROOTFS/etc/ssh/sshd_config.d/10-root-login.conf"
 echo force-unsafe-io > "$ROOTFS/etc/dpkg/dpkg.cfg.d/unsafe-io"
 
 # kernel update helper
-install -D -m 755 "$STM/kinstall" "$ROOTFS/usr/local/sbin/kinstall"
+install -D -m 755 "$PROJ/kinstall" "$ROOTFS/usr/local/sbin/kinstall"
 
 # settings for stage2.sh (deleted by stage2.sh after use)
 cat > "$ROOTFS/root/stage2.conf" <<EOF

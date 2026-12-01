@@ -20,8 +20,8 @@ All files referenced here are in [debian-trixie-2026](/debian-trixie-2026).
 * [Host setup](#host-setup)
 * [U-Boot](#u-boot)
 * [Kernel](#kernel)
-* [Debian root filesystem](#debian-root-filesystem)
-* [SD card](#sd-card)
+* [Debian root filesystem (as user root)](#debian-root-filesystem-as-user-root)
+* [SD card (as user root)](#sd-card-as-user-root)
 * [First boot](#first-boot)
 * [Using CAN](#using-can)
 * [Kernel updates](#kernel-updates)
@@ -69,20 +69,23 @@ done **by hand**, so you see every step. The scripts only create files:
 
 | Script           | Runs on | Purpose |
 | ---------------- | ------- | ------- |
-| `mk-kernel.sh`   | host (user) | build the kernel, pack an update archive |
-| `mk-rootfs.sh`   | host (root) | debootstrap stage 1 + static configuration |
-| `fill-rootfs.sh` | host (root) | copy rootfs + kernel to the mounted SD card partition |
+| `mk-kernel.sh`   | host (normal user) | build the kernel, pack an update archive |
+| `mk-rootfs.sh`   | host (user root) | debootstrap stage 1 + static configuration |
+| `fill-rootfs.sh` | host (user root) | copy rootfs + kernel to the mounted SD card partition |
 | `stage2.sh`      | board (first boot) | debootstrap stage 2, users, passwords, services |
-| `kinstall`       | board (root) | install a kernel update archive (keeps a fallback) |
+| `kinstall`       | board (user root) | install a kernel update archive (keeps a fallback) |
 
-### Directory layout on the host
+### Project directory
+
+Everything lives in one project directory on the host, e.g. `~/stm157`
+(the name is up to you):
 
 ```
-~/stm/
+~/stm157/
 ├── M_CAN-on-STM32MP157A-DK1/   this repository
 ├── linux/                      mainline kernel (git)
 ├── u-boot/                     U-Boot (git)
-├── build/                      build directories (linux, u-boot, stage, mnt)
+├── build/                      build directories (linux, u-boot, stage)
 ├── out/                        results: u-boot-spl.stm32, u-boot.img, kernel-<version>.tar.gz
 ├── rootfs/                     Debian rootfs (stage 1), owned by root
 ├── mnt/                        mount point for the SD card
@@ -90,8 +93,9 @@ done **by hand**, so you see every step. The scripts only create files:
 └── stm-slim.config  stm-can.config  [stm-local.config]
 ```
 
-The scripts find all files relative to their own location, so `~/stm` can be
-any directory.
+**All commands in this guide are run in the project directory** - as normal
+user and as root. The scripts are called as `./mk-kernel.sh` etc., work on the
+current directory and stop with an error if they are started somewhere else.
 
 ## Board connections
 
@@ -115,81 +119,164 @@ Your user needs to be a member of the `dialout` group to access `/dev/ttyACM0`.
 
 ## Host setup
 
-The host is a Debian (trixie or newer) x86 PC. Install the tools:
+The host is a Debian (trixie or newer) x86 PC. Install the tools (as user root,
+see below):
 
 ```bash
-sudo apt install build-essential git bc bison flex libssl-dev libelf-dev cpio kmod gcc-arm-linux-gnueabihf device-tree-compiler swig python3-dev python3-setuptools python3-pyelftools libgnutls28-dev uuid-dev gdisk e2fsprogs debootstrap minicom
+apt install build-essential git bc bison flex libssl-dev libelf-dev cpio kmod gcc-arm-linux-gnueabihf device-tree-compiler swig python3-dev python3-setuptools python3-pyelftools libgnutls28-dev uuid-dev gdisk e2fsprogs debootstrap minicom
 ```
 
 ### Root commands: with or without sudo
 
-Some steps need root. Start a root shell once - either with sudo or with `su`:
+The sections marked **(as user root)** need root - everything else is done as
+your normal user. Start a root shell either with sudo or with `su` and change
+to the project directory (replace `<user>` with your user name):
 
 ```bash
 sudo -i         # with sudo
 su -            # without sudo (root password)
 ```
-
-Use `su -` (with the dash), otherwise `/usr/sbin` is not in the `PATH`.
-In the root shell `~` is `/root`, so set the project directory explicitly
-(replace `<user>` with your user name):
-
 ```bash
-export STM=/home/<user>/stm
+cd /home/<user>/stm157
 ```
 
-All commands below that use `$STM` are root commands, all commands using
-`~/stm` are run as your normal user.
+Use `su -` (with the dash), otherwise `/usr/sbin` is not in the `PATH`.
 
 ### Get the files
 
 ```bash
-mkdir -p ~/stm/out ~/stm/build ~/stm/mnt
+mkdir ~/stm157 && cd ~/stm157
 ```
 ```bash
-cd ~/stm && git clone https://github.com/hartkopp/M_CAN-on-STM32MP157A-DK1.git
+mkdir build out mnt
 ```
 ```bash
-cp ~/stm/M_CAN-on-STM32MP157A-DK1/debian-trixie-2026/* ~/stm/
+git clone https://github.com/hartkopp/M_CAN-on-STM32MP157A-DK1.git
+```
+```bash
+cp M_CAN-on-STM32MP157A-DK1/debian-trixie-2026/* .
 ```
 
-The copies in `~/stm` are *your* working files: edit the config fragments there.
-A later `git pull` in the repository does not overwrite them.
+The copies in the project directory are *your* working files: edit the config
+fragments there. A later `git pull` in the repository does not overwrite them.
 
 ## U-Boot
 
 ```bash
-cd ~/stm && git clone -b v2026.10 https://source.denx.de/u-boot/u-boot.git
+git clone --depth 1 -b v2026.10 https://git.u-boot-project.org/u-boot/u-boot.git
 ```
 ```bash
-cd ~/stm/u-boot && make CROSS_COMPILE=arm-linux-gnueabihf- O=../build/u-boot stm32mp15_basic_defconfig
+make -C u-boot O=$PWD/build/u-boot CROSS_COMPILE=arm-linux-gnueabihf- stm32mp15_basic_defconfig
 ```
 ```bash
-cd ~/stm/u-boot && make CROSS_COMPILE=arm-linux-gnueabihf- O=../build/u-boot DEVICE_TREE=st/stm32mp157a-dk1 -j$(nproc) all
+make -C u-boot O=$PWD/build/u-boot CROSS_COMPILE=arm-linux-gnueabihf- DEVICE_TREE=st/stm32mp157a-dk1 -j$(nproc) all
 ```
 ```bash
-cp ~/stm/build/u-boot/u-boot-spl.stm32 ~/stm/build/u-boot/u-boot.img ~/stm/out/
+cp build/u-boot/u-boot-spl.stm32 build/u-boot/u-boot.img out/
 ```
+
+(`make -C u-boot` builds in the `u-boot` directory, `O=$PWD/build/u-boot` puts
+the build results into `build/u-boot` of the project directory.)
 
 `u-boot-spl.stm32` is about 150 KB and `u-boot.img` about 1.2 MB.
 
+`--depth 1` only downloads the tagged release without the git history - enough
+to build it. For a newer U-Boot release simply clone the new tag again.
+
 ## Kernel
 
-### Get the kernel and apply the device tree patch
+### Get the kernel
+
+The kernel source goes into the directory `linux` of the project directory.
+Choose one of three ways:
+
+| Variant | Download | Git history | Good for |
+| ------- | -------- | ----------- | -------- |
+| 1. shallow clone (`--depth 1`) | small (a few hundred MB) | only the latest commit | just building the kernel |
+| 2. full clone | large (several GB) | complete | kernel development |
+| 3. worktree of an existing Linux tree | nothing | complete (shared) | you already have a Linux git tree |
+
+All three use a **local branch**, here called `dk1-can`, for your own changes:
+the mainline branch stays untouched, `dk1-can` holds the device tree patch and
+later your own commits. When you update to a newer mainline, `git rebase` moves
+all commits of `dk1-can` on top of it (see
+[Following mainline](#following-mainline-and-keeping-your-own-config)).
+
+**Variant 1: shallow clone**
 
 ```bash
-cd ~/stm && git clone https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git
-```
-```bash
-cd ~/stm/linux && git switch -c dk1-can && git am ~/stm/0001-ARM-dts-stm32-stm32mp157a-dk1-enable-both-M_CAN-cont.patch
+git clone --depth 1 https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git
 ```
 
-The patch `0001-ARM-dts-stm32-stm32mp157a-dk1-enable-both-M_CAN-cont.patch`
-enables `m_can1` (PA12/PA11, existing group `m_can1_pins_b`) and `m_can2` with a
-new pin group `m_can2_pins_b` (PB13/PB12) in `stm32mp157a-dk1.dts`. The existing
-mainline group `m_can2_pins_a` uses PB5 as CAN2_RX, which is not available on CN2.
-Your own work lives on the local branch `dk1-can`, see
-[Following mainline](#following-mainline-and-keeping-your-own-config).
+* `git fetch origin && git rebase origin/master` work as usual to follow mainline.
+* `git log`, `git blame` and `git bisect` stop at the first fetched commit -
+  you can't look up older commits (e.g. for `Fixes:` tags).
+* Without the release tags the kernel version has no commit count:
+  `7.4.0-rc5-g<hash>` instead of `7.4.0-rc5-00001-g<hash>` (still unique).
+* Convert it into a full clone later with `git -C linux fetch --unshallow`.
+
+**Variant 2: full clone**
+
+```bash
+git clone https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git
+```
+
+* The complete history - everything works, but the download is large.
+
+For variant 1 and 2 create the local branch `dk1-can` and switch to it:
+
+```bash
+cd linux
+```
+```bash
+git switch -c dk1-can
+```
+```bash
+cd ..
+```
+
+**Variant 3: worktree of an existing Linux tree**
+
+If you already have a Linux git tree (e.g. `~/linux`), add a second working
+directory to it. It shares the git objects with the existing tree - nothing is
+downloaded and the history is complete. The command also creates the branch
+`dk1-can` from mainline (use the name of the mainline branch in your tree, e.g.
+`origin/master`, and fetch it before):
+
+```bash
+git -C ~/linux fetch origin
+```
+```bash
+git -C ~/linux worktree add -b dk1-can $PWD/linux origin/master
+```
+
+* The branch `dk1-can` is part of your existing tree and visible there
+  (`git -C ~/linux worktree list`).
+* Before deleting the project directory remove the worktree with
+  `git -C ~/linux worktree remove $PWD/linux` (or run
+  `git -C ~/linux worktree prune` afterwards).
+
+### Apply the device tree patch
+
+Apply the patch as first commit on `dk1-can` and go back to the project
+directory:
+
+```bash
+cd linux
+```
+```bash
+git am ../0001-ARM-dts-stm32-stm32mp157a-dk1-enable-both-M_CAN-cont.patch
+```
+```bash
+cd ..
+```
+
+`git -C linux log --oneline -2` shows the patch on top of the mainline commit.
+
+The patch enables `m_can1` (PA12/PA11, existing group `m_can1_pins_b`) and
+`m_can2` with a new pin group `m_can2_pins_b` (PB13/PB12) in
+`stm32mp157a-dk1.dts`. The existing mainline group `m_can2_pins_a` uses PB5 as
+CAN2_RX, which is not available on CN2.
 
 ### Configuration
 
@@ -228,12 +315,12 @@ Xilinx, C_CAN, RCAR, MCP251X) are switched off.
 ### Build
 
 ```bash
-~/stm/mk-kernel.sh
+./mk-kernel.sh
 ```
 
-This creates `~/stm/build/linux/.config` (only if it doesn't exist yet), builds
+This creates `build/linux/.config` (only if it doesn't exist yet), builds
 `zImage`, the device trees and the modules and packs the update archive
-`~/stm/out/kernel-<version>.tar.gz` with
+`out/kernel-<version>.tar.gz` with
 
 ```
 boot/zImage
@@ -246,13 +333,12 @@ usr/lib/modules/<version>/...
 `<version>` looks like `7.4.0-rc5-00001-g2ace6d2d345f` - each git commit gets its
 own module directory, so the fallback kernel keeps its matching modules.
 
-## Debian root filesystem
+## Debian root filesystem (as user root)
 
-Create the stage 1 root filesystem in `~/stm/rootfs` **(root)**. It is used for
-all boards and needs the kernel archive only later in `fill-rootfs.sh`:
+Create the stage 1 root filesystem in `rootfs`. It is used for all boards:
 
 ```bash
-cd $STM && ./mk-rootfs.sh
+./mk-rootfs.sh
 ```
 
 Settings are passed as environment variables:
@@ -268,7 +354,7 @@ Settings are passed as environment variables:
 For example:
 
 ```bash
-cd $STM && ROOT_PW=secret USER_PW=secret ./mk-rootfs.sh
+ROOT_PW=secret USER_PW=secret ./mk-rootfs.sh
 ```
 
 The default passwords are for lab use only - root is allowed to log in via ssh
@@ -283,12 +369,12 @@ Installed packages: `systemd`, `dbus`, `systemd-resolved`, `systemd-timesyncd`,
 
 The static configuration contains DHCP on the ethernet port
 (systemd-networkd), the apt sources, `kinstall` and `/root/stage2.sh`.
-To recreate the root filesystem, remove it first: `rm -rf $STM/rootfs`.
+To recreate the root filesystem, remove it first: `rm -rf rootfs`.
 
-## SD card
+## SD card (as user root)
 
-These steps are done **by hand (root)**. Replace `/dev/sdX` with your SD card -
-check twice, all data on it is lost:
+These steps are done by hand. Replace `/dev/sdX` with your SD card - check
+twice, all data on it is lost:
 
 ```bash
 lsblk -o NAME,SIZE,TRAN,MODEL /dev/sdX
@@ -308,13 +394,13 @@ partitions. If you still see old partitions run `partx -u /dev/sdX` or replug
 the card reader. Then write the boot loader and create the filesystem:
 
 ```bash
-dd if=$STM/out/u-boot-spl.stm32 of=/dev/sdX1 conv=fsync
+dd if=out/u-boot-spl.stm32 of=/dev/sdX1 conv=fsync
 ```
 ```bash
-dd if=$STM/out/u-boot-spl.stm32 of=/dev/sdX2 conv=fsync
+dd if=out/u-boot-spl.stm32 of=/dev/sdX2 conv=fsync
 ```
 ```bash
-dd if=$STM/out/u-boot.img of=/dev/sdX3 conv=fsync
+dd if=out/u-boot.img of=/dev/sdX3 conv=fsync
 ```
 ```bash
 mkfs.ext4 -L rootfs -O ^orphan_file,^metadata_csum_seed /dev/sdX4
@@ -325,16 +411,16 @@ loaders may not support.) Mount the partition and fill it - the second argument
 is the host name of the board:
 
 ```bash
-mount /dev/sdX4 $STM/mnt
+mount /dev/sdX4 mnt
 ```
 ```bash
-cd $STM && ./fill-rootfs.sh mnt stm1
+./fill-rootfs.sh mnt stm1
 ```
 ```bash
-umount $STM/mnt
+umount mnt
 ```
 
-`fill-rootfs.sh` takes the newest kernel archive from `$STM/out` (or the one
+`fill-rootfs.sh` takes the newest kernel archive from `out` (or the one
 given as third argument) and writes `/etc/hostname`, `/etc/hosts`, `/etc/fstab`
 and `/boot/extlinux/extlinux.conf`.
 
@@ -385,8 +471,8 @@ From now on you can work via ssh (`ssh stm@stm1`).
 
 ### Second board
 
-Repeat [SD card](#sd-card) and [First boot](#first-boot) with another SD card
-and another host name (e.g. `stm2`). `~/stm/rootfs` is not modified by
+Repeat [SD card](#sd-card-as-user-root) and [First boot](#first-boot) with another SD card
+and another host name (e.g. `stm2`). `rootfs` is not modified by
 `fill-rootfs.sh` and can be reused.
 
 ## Using CAN
@@ -398,7 +484,7 @@ m_can_platform 4400e000.can can0: device registered (irq=74, version=32)
 m_can_platform 4400f000.can can1: device registered (irq=75, version=32)
 ```
 
-Configure CAN FD with 500 kbit/s arbitration and 2 Mbit/s data bitrate (root):
+Configure CAN FD with 500 kbit/s arbitration and 2 Mbit/s data bitrate (as user root):
 
 ```bash
 ip link set can0 up type can bitrate 500000 dbitrate 2000000 fd on
@@ -430,13 +516,13 @@ git clone https://github.com/linux-can/can-utils.git && cd can-utils && make
 Build a new kernel on the host and copy the archive to the board:
 
 ```bash
-~/stm/mk-kernel.sh
+./mk-kernel.sh
 ```
 ```bash
-scp ~/stm/out/kernel-<version>.tar.gz stm@stm1:
+scp out/kernel-<version>.tar.gz stm@stm1:
 ```
 
-On the board (root):
+On the board (as user root):
 
 ```bash
 kinstall /home/stm/kernel-<version>.tar.gz
@@ -459,10 +545,16 @@ delete the ones you don't need any more from time to time.
 ### Updating the kernel source
 
 Your changes live on the local branch `dk1-can` on top of mainline. To update
-to the latest mainline state, rebase the branch:
+to the latest mainline state, fetch mainline and rebase the branch onto it:
 
 ```bash
-cd ~/stm/linux && git fetch origin && git rebase origin/master
+cd linux
+```
+```bash
+git fetch origin && git rebase origin/master
+```
+```bash
+cd ..
 ```
 
 To build a release instead, rebase onto a tag, e.g. `git rebase v7.5`.
@@ -473,15 +565,15 @@ After an update to a new kernel version, recreate the configuration, so that the
 fragments are applied to the new `multi_v7_defconfig`, then build as usual:
 
 ```bash
-~/stm/mk-kernel.sh config && ~/stm/mk-kernel.sh
+./mk-kernel.sh config && ./mk-kernel.sh
 ```
 
 ### Keeping your own config changes
 
-`~/stm/mk-kernel.sh config` always recreates `.config` from
+`./mk-kernel.sh config` always recreates `.config` from
 `multi_v7_defconfig` and the fragments. Changes made directly in `.config` (e.g.
 with `menuconfig`) are **lost** at that point. To keep them, put them into the
-fragment `~/stm/stm-local.config` - it is merged last, so it can also override
+fragment `stm-local.config` - it is merged last, so it can also override
 settings from the other fragments:
 
 ```
@@ -493,13 +585,13 @@ CONFIG_CAN_SLCAN=m
 A convenient way to find the right lines is `menuconfig` plus `diffconfig`:
 
 ```bash
-cp ~/stm/build/linux/.config /tmp/config.before
+cp build/linux/.config build/config.before
 ```
 ```bash
-make -C ~/stm/linux O=~/stm/build/linux ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf- menuconfig
+make -C linux O=$PWD/build/linux ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf- menuconfig
 ```
 ```bash
-~/stm/linux/scripts/diffconfig /tmp/config.before ~/stm/build/linux/.config
+linux/scripts/diffconfig build/config.before build/linux/.config
 ```
 
 `diffconfig` prints the changed options (e.g. `+CAN_SLCAN m`); add them as
@@ -517,11 +609,11 @@ The board has an HDMI output (SiI9022 bridge) and an audio codec (CS42L51).
 
 * remove the lines `# CONFIG_DRM is not set`, `# CONFIG_FB is not set`,
   `# CONFIG_SOUND is not set` (and whatever else you need, e.g.
-  `# CONFIG_INPUT_TOUCHSCREEN is not set`) from `~/stm/stm-slim.config`, or
+  `# CONFIG_INPUT_TOUCHSCREEN is not set`) from `stm-slim.config`, or
 * drop `stm-slim.config` completely in `mk-kernel.sh` to build the full
   `multi_v7_defconfig` (much longer build, ~25 MB archive).
 
-Then run `~/stm/mk-kernel.sh config && ~/stm/mk-kernel.sh` and install the kernel
+Then run `./mk-kernel.sh config && ./mk-kernel.sh` and install the kernel
 with `kinstall`. On the Debian side install the graphical packages on the board,
 e.g. `apt install weston` for a Wayland compositor or a desktop task like
 `apt install task-lxqt-desktop`. Keep in mind that the board has 512 MB RAM.
@@ -529,10 +621,10 @@ e.g. `apt install weston` for a Wayland compositor or a desktop task like
 ### Debian forky
 
 Debian *forky* is the current testing release (future Debian 14). Either create
-the root filesystem with forky directly (root):
+the root filesystem with forky directly (as user root):
 
 ```bash
-cd $STM && SUITE=forky ./mk-rootfs.sh
+SUITE=forky ./mk-rootfs.sh
 ```
 
 or upgrade an existing trixie system on the board: replace the `Suites:` line in

@@ -1,13 +1,14 @@
 #!/bin/sh
 # Fill the mounted rootfs partition of an SD card for one board
-#   usage (as root): ./fill-rootfs.sh <mountpoint> <hostname> [kernel-<ver>.tar.gz]
-#   e.g.             cd $STM && ./fill-rootfs.sh mnt stm1
+# Run it in the project directory as user root:
+#   usage: ./fill-rootfs.sh <mountpoint> <hostname> [kernel-<ver>.tar.gz]
+#   e.g.   ./fill-rootfs.sh mnt stm1
 set -e
-STM=$(cd "$(dirname "$0")" && pwd)
+PROJ=$(pwd)
 MNT=$1
 HOST=$2
-KTAR=${3:-$(ls -t "$STM"/out/kernel-*.tar.gz 2>/dev/null | head -n 1)}
-ROOTFS=$STM/rootfs
+KTAR=${3:-$(ls -t "$PROJ"/out/kernel-*.tar.gz 2>/dev/null | head -n 1)}
+ROOTFS=$PROJ/rootfs
 # the SD card is the only MMC device on the DK1 (sdmmc1) -> always mmcblk0
 ROOTDEV=/dev/mmcblk0p4
 
@@ -15,8 +16,8 @@ die() { echo "fill-rootfs: $*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || die "run as root"
 [ -d "$MNT" ] && [ -n "$HOST" ] || die "usage: fill-rootfs.sh <mountpoint> <hostname> [kernel.tar.gz]"
 mountpoint -q "$MNT" || die "$MNT is not mounted"
-[ -f "$KTAR" ] || die "no kernel archive found in $STM/out"
-[ -x "$ROOTFS/root/stage2.sh" ] || die "no rootfs - run mk-rootfs.sh first"
+[ -f "$KTAR" ] || die "no kernel archive found in $PROJ/out - run me in the project directory"
+[ -x "$ROOTFS/root/stage2.sh" ] || die "no rootfs in $ROOTFS - run mk-rootfs.sh first"
 
 echo "target:   $MNT"
 echo "hostname: $HOST"
