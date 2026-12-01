@@ -1,0 +1,38 @@
+From d22dd79003592f4c772fc1eab7498c61cdf15f42 Mon Sep 17 00:00:00 2001
+From: Oliver Hartkopp <socketcan@hartkopp.net>
+Date: Tue, 1 Dec 2026 20:33:20 +0000
+Subject: [PATCH 18/18] can: mttcan: fix double counting of received frames
+
+can_rx_offload_napi_poll() counts rx_packets and rx_bytes for every
+delivered skb (except error frames). mttcan_read_frame() counted the
+received frames a second time.
+
+Remove the statistics update from mttcan_read_frame().
+
+Fixes: 2e5ed6627 ("can: mttcan: use rx-offload instead of the HAL message lists")
+Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
+---
+ drivers/net/can/mttcan/mttcan_core.c | 6 ++----
+ 1 file changed, 2 insertions(+), 4 deletions(-)
+
+diff --git a/drivers/net/can/mttcan/mttcan_core.c b/drivers/net/can/mttcan/mttcan_core.c
+index f7c5ea328..6f7a0ee14 100644
+--- a/drivers/net/can/mttcan/mttcan_core.c
++++ b/drivers/net/can/mttcan/mttcan_core.c
+@@ -276,11 +276,9 @@ static void mttcan_read_frame(struct mttcan_priv *priv, u32 read_addr)
+ 		cf->len = min_t(u8, msg.d_len, CAN_MAX_DLEN);
+ 	}
+ 
+-	if (!(cf->can_id & CAN_RTR_FLAG)) {
++	/* rx_packets/rx_bytes are counted by can_rx_offload_napi_poll() */
++	if (!(cf->can_id & CAN_RTR_FLAG))
+ 		memcpy(cf->data, msg.data, cf->len);
+-		stats->rx_bytes += cf->len;
+-	}
+-	stats->rx_packets++;
+ 
+ 	if (priv->hwts_rx_en)
+ 		mttcan_rx_hwtstamp(priv, skb, &msg);
+-- 
+2.43.0
+

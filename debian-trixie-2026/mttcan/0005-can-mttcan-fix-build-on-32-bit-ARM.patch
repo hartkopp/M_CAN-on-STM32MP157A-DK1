@@ -1,7 +1,7 @@
 From adcf342e6aa8e3a83902f97a47a5d77263476dec Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Tue, 1 Dec 2026 17:41:01 +0000
-Subject: [PATCH 05/17] can: mttcan: fix build on 32 bit ARM
+Subject: [PATCH 05/18] can: mttcan: fix build on 32 bit ARM
 
 The NVIDIA driver was written for arm64 only:
 

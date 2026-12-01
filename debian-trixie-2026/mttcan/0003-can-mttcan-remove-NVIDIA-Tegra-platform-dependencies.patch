@@ -1,7 +1,7 @@
 From 95f0f13c456c0c96fec9574c9285ddda68147b8f Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Tue, 1 Dec 2026 17:38:58 +0000
-Subject: [PATCH 03/17] can: mttcan: remove NVIDIA/Tegra platform dependencies
+Subject: [PATCH 03/18] can: mttcan: remove NVIDIA/Tegra platform dependencies
 
 The NVIDIA out-of-tree driver depends on headers and functions which are
 not available in the mainline kernel:

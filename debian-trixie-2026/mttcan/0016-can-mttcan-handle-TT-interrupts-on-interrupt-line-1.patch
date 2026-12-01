@@ -1,7 +1,7 @@
 From 44a642ddcdcf6ad2e2a835b45420aaa16bfdae7b Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Tue, 1 Dec 2026 20:01:30 +0000
-Subject: [PATCH 16/17] can: mttcan: handle TT interrupts on interrupt line 1
+Subject: [PATCH 16/18] can: mttcan: handle TT interrupts on interrupt line 1
 
 The TT interrupts were handled together with all other interrupts and
 the regular TT events (start of basic cycle, start of matrix cycle,
