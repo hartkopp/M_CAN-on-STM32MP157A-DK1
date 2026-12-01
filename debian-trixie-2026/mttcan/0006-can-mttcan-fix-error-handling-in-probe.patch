@@ -1,7 +1,7 @@
 From 5468c4f5f3e1b71344122199b12b654517b0fc49 Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Tue, 1 Dec 2026 18:13:06 +0000
-Subject: [PATCH 6/8] can: mttcan: fix error handling in probe
+Subject: [PATCH 6/9] can: mttcan: fix error handling in probe
 
 Several error paths in mttcan_probe() return success or leak resources:
 

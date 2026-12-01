@@ -1,0 +1,73 @@
+From f654f777e7aea1ba4b418c89c85d4c4af393030f Mon Sep 17 00:00:00 2001
+From: Oliver Hartkopp <socketcan@hartkopp.net>
+Date: Tue, 1 Dec 2026 19:47:11 +0000
+Subject: [PATCH 9/9] can: mttcan: free echo skbs on bus-off restart
+
+When the controller goes bus-off the driver clears its Tx bookkeeping
+(tx_object = 0) and restarts the controller after restart-ms in
+mttcan_bus_off_restart() -> mttcan_start(). mttcan_start() sets CCCR.CCE,
+which resets TXBRP, TXFQS, TXBTO and TXBCF: the frames pending at bus-off
+are discarded and the Tx FIFO put index starts at 0 again.
+
+The echo skbs of the discarded frames are not freed. The next
+transmissions on the reused FIFO elements trigger
+
+  can_put_echo_skb: BUG! echo_skb 1 is occupied!
+
+and the new frame is dropped while the stale echo skb is looped back
+later.
+
+Free all pending echo skbs (counted as tx_dropped/tx_aborted_errors) and
+reset the Tx bookkeeping before restarting the controller.
+
+Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
+---
+ drivers/net/can/mttcan/native/m_ttcan_linux.c | 25 +++++++++++++++++++
+ 1 file changed, 25 insertions(+)
+
+diff --git a/drivers/net/can/mttcan/native/m_ttcan_linux.c b/drivers/net/can/mttcan/native/m_ttcan_linux.c
+index 92f049c3d..c9a3cf872 100644
+--- a/drivers/net/can/mttcan/native/m_ttcan_linux.c
++++ b/drivers/net/can/mttcan/native/m_ttcan_linux.c
+@@ -1070,6 +1070,27 @@ static void mttcan_timer_cb(struct timer_list *timer)
+ 			jiffies + (msecs_to_jiffies(MTTCAN_HWTS_ROLLOVER)));
+ }
+ 
++/* Free the echo skbs of all pending transmissions. Used when the Tx state of
++ * the controller is reset (CCCR.CCE resets TXBRP/TXFQS/TXBTO/TXBCF), e.g. when
++ * restarting the controller after bus-off.
++ */
++static void mttcan_flush_echo_skb(struct net_device *dev)
++{
++	struct mttcan_priv *priv = netdev_priv(dev);
++	int i;
++
++	for (i = 0; i < priv->can.echo_skb_max; i++) {
++		if (priv->can.echo_skb[i]) {
++			can_free_echo_skb(dev, i, NULL);
++			dev->stats.tx_dropped++;
++			dev->stats.tx_aborted_errors++;
++		}
++	}
++
++	priv->ttcan->tx_object = 0;
++	priv->ttcan->tx_obj_cancelled = 0;
++}
++
+ static void mttcan_bus_off_restart(struct work_struct *work)
+ {
+ 	struct delayed_work *dwork = to_delayed_work(work);
+@@ -1097,6 +1118,10 @@ static void mttcan_bus_off_restart(struct work_struct *work)
+ 	netdev_dbg(dev, "restarted\n");
+ 	priv->can.can_stats.restarts++;
+ 
++	/* mttcan_start() resets the Tx FIFO/buffer state of the controller:
++	 * the frames pending at bus-off are discarded
++	 */
++	mttcan_flush_echo_skb(dev);
+ 	mttcan_start(dev);
+ 	netif_start_queue(dev);
+ 	netif_carrier_on(dev);
+-- 
+2.43.0
+
