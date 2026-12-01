@@ -1,0 +1,204 @@
+From 95f0f13c456c0c96fec9574c9285ddda68147b8f Mon Sep 17 00:00:00 2001
+From: Oliver Hartkopp <socketcan@hartkopp.net>
+Date: Tue, 1 Dec 2026 17:38:58 +0000
+Subject: [PATCH 3/5] can: mttcan: remove NVIDIA/Tegra platform dependencies
+
+The NVIDIA out-of-tree driver depends on headers and functions which are
+not available in the mainline kernel:
+
+- nvidia/conftest.h (NVIDIA build system)
+- linux/nvpps.h: nvpps_get_ptp_ts() is used as time base for the RX
+  hardware timestamps. The driver already falls back to the kernel
+  monotonic clock when PTP is not running, use this time base always.
+- linux/platform/tegra/ptp-notifier.h, linux/tegra-us-timer.h: not used
+- linux/tegra_prod.h (CONFIG_TEGRA_PROD_LEGACY): Tegra pad/prod settings
+  for high CAN FD data bitrates. Remove the code including the now
+  unused MTTCAN_SPEED_* definitions.
+
+Include linux/timecounter.h directly, which was pulled in via the NVIDIA
+headers before.
+
+Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
+---
+ drivers/net/can/mttcan/hal/m_ttcan.c          | 36 -------------------
+ drivers/net/can/mttcan/include/m_ttcan.h      |  3 --
+ .../net/can/mttcan/include/m_ttcan_linux.h    |  8 +----
+ drivers/net/can/mttcan/native/m_ttcan_linux.c | 28 +++------------
+ 4 files changed, 6 insertions(+), 69 deletions(-)
+
+diff --git a/drivers/net/can/mttcan/hal/m_ttcan.c b/drivers/net/can/mttcan/hal/m_ttcan.c
+index 32377158b..171ef2b69 100644
+--- a/drivers/net/can/mttcan/hal/m_ttcan.c
++++ b/drivers/net/can/mttcan/hal/m_ttcan.c
+@@ -9,10 +9,6 @@
+ 
+ #define MTTCAN_INIT_TIMEOUT 1000
+ 
+-#define MTTCAN_SPEED_5MBPS  5000000
+-#define MTTCAN_SPEED_8MBPS_40MHZ  8000000  /* Exact 8 Mbps for 40MHz clock */
+-#define MTTCAN_SPEED_8MBPS_50MHZ  8333333  /* Closest to 8 Mbps for 50MHz clock */
+-
+ void ttcan_print_version(struct ttcan_controller *ttcan)
+ {
+ 	u32 crel, endn;
+@@ -292,33 +288,6 @@ inline u32 ttcan_read_ecr(struct ttcan_controller *ttcan)
+ 	return ttcan_read32(ttcan, ADR_MTTCAN_ECR);
+ }
+ 
+-#if defined(CONFIG_TEGRA_PROD_LEGACY)
+-static void tegra_mttcan_config_prod_settings(struct mttcan_priv *priv)
+-{
+-	struct ttcan_controller *ttcan = priv->ttcan;
+-	char *prod_name;
+-	int ret;
+-
+-	switch (ttcan->bt_config.data.bitrate) {
+-	case MTTCAN_SPEED_5MBPS:
+-		prod_name = "prod_c_can_5m";
+-		break;
+-	case MTTCAN_SPEED_8MBPS_40MHZ:
+-	case MTTCAN_SPEED_8MBPS_50MHZ:
+-		prod_name = "prod_c_can_8m";
+-		break;
+-	default:
+-		prod_name = "prod_c_can_2m_1m";
+-		break;
+-	}
+-
+-	ret = tegra_prod_set_by_name(&ttcan->base, prod_name,
+-				     ttcan->prod_list);
+-	if (ret == 0)
+-		dev_dbg(priv->device, "setting prod: %s\n", prod_name);
+-}
+-#endif
+-
+ int ttcan_set_bitrate(struct mttcan_priv *priv)
+ {
+ 	struct ttcan_controller *ttcan = priv->ttcan;
+@@ -372,11 +341,6 @@ int ttcan_set_bitrate(struct mttcan_priv *priv)
+ 			return ret;
+ 		}
+ 
+-#if defined(CONFIG_TEGRA_PROD_LEGACY)
+-		if (ttcan->prod_list)
+-			tegra_mttcan_config_prod_settings(priv);
+-#endif
+-
+ 		temp_reg = cccr_reg = ttcan_read32(ttcan, ADR_MTTCAN_CCCR);
+ 		if (ttcan->bt_config.fd_flags & CAN_FD_FLAG)
+ 			cccr_reg |= MTT_CCCR_FDOE_MASK;
+diff --git a/drivers/net/can/mttcan/include/m_ttcan.h b/drivers/net/can/mttcan/include/m_ttcan.h
+index 329a3666d..82822ef21 100644
+--- a/drivers/net/can/mttcan/include/m_ttcan.h
++++ b/drivers/net/can/mttcan/include/m_ttcan.h
+@@ -285,9 +285,6 @@ struct ttcan_controller {
+ 	struct list_head rx_q1;
+ 	struct list_head rx_b;
+ 	struct list_head tx_evt;
+-#if defined(CONFIG_TEGRA_PROD_LEGACY)
+-	struct tegra_prod *prod_list;
+-#endif
+ 	void __iomem *base;	/* controller regs space should be remapped. */
+ 	void __iomem *xbase;    /* extra registers are mapped */
+ 	void __iomem *mram_vbase;
+diff --git a/drivers/net/can/mttcan/include/m_ttcan_linux.h b/drivers/net/can/mttcan/include/m_ttcan_linux.h
+index fed9836f6..4af7a6134 100644
+--- a/drivers/net/can/mttcan/include/m_ttcan_linux.h
++++ b/drivers/net/can/mttcan/include/m_ttcan_linux.h
+@@ -30,14 +30,8 @@
+ #include <linux/net_tstamp.h>
+ #include <linux/spinlock.h>
+ #include <linux/clocksource.h>
+-#if defined(CONFIG_TEGRA_PROD_LEGACY)
+-#include <linux/tegra_prod.h>
+-#endif
+-#include <linux/platform/tegra/ptp-notifier.h>
++#include <linux/timecounter.h>
+ #include <linux/mailbox_client.h>
+-#ifdef CONFIG_CLK_SRC_TEGRA18_US_TIMER
+-#include <linux/tegra-us-timer.h>
+-#endif
+ 
+ #include <asm/io.h>
+ #include "m_ttcan_ivc.h"
+diff --git a/drivers/net/can/mttcan/native/m_ttcan_linux.c b/drivers/net/can/mttcan/native/m_ttcan_linux.c
+index c4ca36ff1..16170412c 100644
+--- a/drivers/net/can/mttcan/native/m_ttcan_linux.c
++++ b/drivers/net/can/mttcan/native/m_ttcan_linux.c
+@@ -1,11 +1,8 @@
+ // SPDX-License-Identifier: GPL-2.0-only
+ // SPDX-FileCopyrightText: Copyright (c) 2022-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ 
+-#include <nvidia/conftest.h>
+-
+ #include "../include/m_ttcan.h"
+ #include <linux/platform_device.h>
+-#include <linux/nvpps.h>
+ 
+ #define CAN_MSG_FLUSH_TIMEOUT	100
+ static void mttcan_start(struct net_device *dev);
+@@ -1056,14 +1053,10 @@ static void mttcan_timer_cb(struct timer_list *timer)
+ {
+ 	unsigned long flags;
+ 	u64 tref;
+-	int ret = 0;
+ 	struct mttcan_priv *priv = container_of(timer, struct mttcan_priv, timer);
+ 
+ 	raw_spin_lock_irqsave(&priv->tc_lock, flags);
+-	ret = nvpps_get_ptp_ts(&tref);
+-	if (ret != 0) {
+-		tref = ktime_to_ns(ktime_get());
+-	}
++	tref = ktime_to_ns(ktime_get());
+ 	timecounter_init(&priv->tc, &priv->cc, tref);
+ 	raw_spin_unlock_irqrestore(&priv->tc_lock, flags);
+ 	mod_timer(&priv->timer,
+@@ -1442,7 +1435,6 @@ static int mttcan_handle_hwtstamp_set(struct mttcan_priv *priv,
+ 	unsigned long flags;
+ 	u64 tref;
+ 	bool rx_config_chg = false;
+-	int ret = 0;
+ 
+ 	if (copy_from_user(&config, ifr->ifr_data,
+ 			   sizeof(struct hwtstamp_config)))
+@@ -1488,18 +1480,16 @@ static int mttcan_handle_hwtstamp_set(struct mttcan_priv *priv,
+ 	if (rx_config_chg && (config.rx_filter == HWTSTAMP_FILTER_ALL)) {
+ 		mttcan_init_cyclecounter(priv);
+ 
+-		/* we use TSC as base time for T194 and PTP for T186. */
++		/* we use TSC as base time for T194 and the kernel monotonic
++		 * clock otherwise
++		 */
+ 		if (priv->sinfo->use_external_timer) {
+ 			raw_spin_lock_irqsave(&priv->tc_lock, flags);
+ 			priv->hwts_rx_en = true;
+ 			raw_spin_unlock_irqrestore(&priv->tc_lock, flags);
+ 		} else {
+ 			raw_spin_lock_irqsave(&priv->tc_lock, flags);
+-			ret = nvpps_get_ptp_ts(&tref);
+-			if (ret != 0) {
+-				dev_err(priv->device, "HW PTP not running\n");
+-				tref = ktime_to_ns(ktime_get());
+-			}
++			tref = ktime_to_ns(ktime_get());
+ 			timecounter_init(&priv->tc, &priv->cc, tref);
+ 			priv->hwts_rx_en = true;
+ 			raw_spin_unlock_irqrestore(&priv->tc_lock, flags);
+@@ -1880,14 +1870,6 @@ static int mttcan_probe(struct platform_device *pdev)
+ 	if (ret)
+ 		goto exit_free_device;
+ 
+-#if defined(CONFIG_TEGRA_PROD_LEGACY)
+-	priv->ttcan->prod_list = devm_tegra_prod_get(&pdev->dev);
+-	if (IS_ERR_OR_NULL(priv->ttcan->prod_list)) {
+-		dev_dbg(&pdev->dev, "Prod-setting not available\n");
+-		priv->ttcan->prod_list = NULL;
+-	}
+-#endif
+-
+ 	ret = register_mttcan_dev(dev);
+ 	if (ret) {
+ 		dev_err(&pdev->dev, "registering %s failed (err=%d)\n",
+-- 
+2.43.0
+

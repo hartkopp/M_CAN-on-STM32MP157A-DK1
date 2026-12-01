@@ -1,7 +1,7 @@
 From be331b6ca8ff9ff82f157179451a436cbe34dd5c Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Tue, 1 Dec 2026 14:26:48 +0000
-Subject: [PATCH 2/2] can: mttcan: add Kconfig and Kbuild integration
+Subject: [PATCH 2/5] can: mttcan: add Kconfig and Kbuild integration
 
 Hook the imported NVIDIA mttcan driver into the CAN driver Kconfig and
 Kbuild infrastructure:
