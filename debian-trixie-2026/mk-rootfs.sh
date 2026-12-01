@@ -139,7 +139,9 @@ sed -i 's/^default setup$/default new/' /boot/extlinux/extlinux.conf
 sync
 echo
 echo "stage2 done. Reboot now with:"
-echo "  sync ; reboot -ff"
+echo "  exec /bin/sh"
+echo "  mount -o remount,ro /"
+echo "  echo b > /proc/sysrq-trigger"
 EOF
 chmod 755 "$ROOTFS/root/stage2.sh"
 

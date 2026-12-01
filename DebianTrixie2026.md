@@ -459,8 +459,20 @@ At the end it creates the users, enables the services and switches the default
 boot entry to `new`. Then reboot:
 
 ```bash
-sync ; reboot -ff
+exec /bin/sh
 ```
+```bash
+mount -o remount,ro /
+```
+```bash
+echo b > /proc/sysrq-trigger
+```
+
+Stage 2 has replaced the running shell and the C library. `exec /bin/sh`
+starts the new shell, so that the old (deleted) files are released - otherwise
+`mount -o remount,ro /` fails with *mount point is busy*. The last command
+reboots directly via the kernel (magic SysRq): `reboot` is systemd's
+`systemctl`, which doesn't work without systemd on a read-only root filesystem.
 
 The board boots into Debian with a login prompt on the serial console. Log in
 with `stm` / `stm` (or your passwords) and get the IP address:
@@ -647,7 +659,7 @@ Testing has no regular security support.
 | no input possible in minicom | switch off hardware flow control |
 | `setlocale: LC_CTYPE: cannot change locale` after ssh login | your host sends a locale that is not generated on the board: add it to `/etc/locale.gen` and run `locale-gen` (or set `LOCALES` for `mk-rootfs.sh`) |
 | `WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED` | the board got a new ssh host key (new SD card): `ssh-keygen -R stm1` on the host |
-| `EXT4-fs: recovery required` after stage 2 | harmless, caused by `reboot -ff` |
+| `mount: /: mount point is busy` after stage 2 | run `exec /bin/sh` first (see [First boot](#first-boot)); if you rebooted without remounting, `EXT4-fs: recovery required` at the next boot is harmless |
 | `watchdog: watchdog0: watchdog did not stop!` at reboot | harmless, the hardware watchdog started by U-Boot keeps running |
 | commands not found in the `setup` shell | `export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin` |
 
