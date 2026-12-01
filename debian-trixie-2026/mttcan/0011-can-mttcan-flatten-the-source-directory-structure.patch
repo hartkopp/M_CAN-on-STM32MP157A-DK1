@@ -1,0 +1,407 @@
+From 39025c17d9078216ac57abc1e8a4dfe1413a0b20 Mon Sep 17 00:00:00 2001
+From: Oliver Hartkopp <socketcan@hartkopp.net>
+Date: Tue, 1 Dec 2026 19:54:50 +0000
+Subject: [PATCH 11/17] can: mttcan: flatten the source directory structure
+
+The NVIDIA driver is split into an OS independent HAL (hal/), the Linux
+specific part (native/) and the headers (include/). As a first step to
+remove the HAL layer, move all files into drivers/net/can/mttcan/:
+
+  native/m_ttcan_linux.c    -> mttcan_core.c
+  native/m_ttcan_sys.c      -> mttcan_sysfs.c
+  hal/m_ttcan.c             -> mttcan_hw.c
+  hal/m_ttcan_intr.c        -> mttcan_intr.c
+  hal/m_ttcan_list.c        -> mttcan_list.c
+  hal/m_ttcan_ram.c         -> mttcan_mram.c
+  hal/m_ttcan_tt.c          -> mttcan_tt.c
+  include/m_ttcan_regdef.h  -> mttcan_regs.h
+  include/m_ttcan.h         -> mttcan.h
+  include/m_ttcan_linux.h   -> merged into mttcan.h
+
+No functional change.
+
+Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
+---
+ drivers/net/can/mttcan/Makefile               |  5 +-
+ .../net/can/mttcan/include/m_ttcan_linux.h    | 94 -------------------
+ .../mttcan/{include/m_ttcan.h => mttcan.h}    | 93 +++++++++++++++++-
+ .../{native/m_ttcan_linux.c => mttcan_core.c} |  2 +-
+ .../can/mttcan/{hal/m_ttcan.c => mttcan_hw.c} |  2 +-
+ .../{hal/m_ttcan_intr.c => mttcan_intr.c}     |  2 +-
+ .../{hal/m_ttcan_list.c => mttcan_list.c}     |  2 +-
+ .../{hal/m_ttcan_ram.c => mttcan_mram.c}      |  2 +-
+ .../m_ttcan_regdef.h => mttcan_regs.h}        |  6 +-
+ .../{native/m_ttcan_sys.c => mttcan_sysfs.c}  |  2 +-
+ .../mttcan/{hal/m_ttcan_tt.c => mttcan_tt.c}  |  2 +-
+ 11 files changed, 101 insertions(+), 111 deletions(-)
+ delete mode 100644 drivers/net/can/mttcan/include/m_ttcan_linux.h
+ rename drivers/net/can/mttcan/{include/m_ttcan.h => mttcan.h} (85%)
+ rename drivers/net/can/mttcan/{native/m_ttcan_linux.c => mttcan_core.c} (99%)
+ rename drivers/net/can/mttcan/{hal/m_ttcan.c => mttcan_hw.c} (99%)
+ rename drivers/net/can/mttcan/{hal/m_ttcan_intr.c => mttcan_intr.c} (97%)
+ rename drivers/net/can/mttcan/{hal/m_ttcan_list.c => mttcan_list.c} (98%)
+ rename drivers/net/can/mttcan/{hal/m_ttcan_ram.c => mttcan_mram.c} (99%)
+ rename drivers/net/can/mttcan/{include/m_ttcan_regdef.h => mttcan_regs.h} (99%)
+ rename drivers/net/can/mttcan/{native/m_ttcan_sys.c => mttcan_sysfs.c} (99%)
+ rename drivers/net/can/mttcan/{hal/m_ttcan_tt.c => mttcan_tt.c} (99%)
+
+diff --git a/drivers/net/can/mttcan/Makefile b/drivers/net/can/mttcan/Makefile
+index 2eb9ef5f9..915f1f440 100644
+--- a/drivers/net/can/mttcan/Makefile
++++ b/drivers/net/can/mttcan/Makefile
+@@ -3,6 +3,5 @@
+ 
+ obj-$(CONFIG_CAN_MTTCAN) += mttcan.o
+ 
+-mttcan-y = native/m_ttcan_linux.o native/m_ttcan_sys.o hal/m_ttcan.o
+-mttcan-y += hal/m_ttcan_intr.o hal/m_ttcan_list.o hal/m_ttcan_ram.o
+-mttcan-y += hal/m_ttcan_tt.o
++mttcan-y := mttcan_core.o mttcan_sysfs.o mttcan_hw.o mttcan_intr.o \
++	    mttcan_list.o mttcan_mram.o mttcan_tt.o
+diff --git a/drivers/net/can/mttcan/include/m_ttcan_linux.h b/drivers/net/can/mttcan/include/m_ttcan_linux.h
+deleted file mode 100644
+index 994fb4ee2..000000000
+--- a/drivers/net/can/mttcan/include/m_ttcan_linux.h
++++ /dev/null
+@@ -1,94 +0,0 @@
+-/* SPDX-License-Identifier: GPL-2.0-only */
+-/*
+- * SPDX-FileCopyrightText: Copyright (c) 2022-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+- */
+-
+-#ifndef _M_TTCAN_LINUX_H
+-#define  _M_TTCAN_LINUX_H
+-
+-#include <linux/list.h>
+-#include <linux/vmalloc.h>
+-#include <linux/slab.h>
+-#include <linux/kernel.h>
+-#include <linux/netdevice.h>
+-#include <linux/can/dev.h>
+-#include <linux/kernel.h>
+-#include <linux/module.h>
+-#include <linux/interrupt.h>
+-#include <linux/delay.h>
+-#include <linux/if_arp.h>
+-#include <linux/if_ether.h>
+-#include <linux/io.h>
+-#include <linux/platform_device.h>
+-#include <linux/clk.h>
+-#include <linux/reset.h>
+-#include <linux/of.h>
+-#include <linux/of_device.h>
+-#include <linux/pinctrl/consumer.h>
+-#include <linux/pm_runtime.h>
+-#include <linux/net_tstamp.h>
+-#include <linux/spinlock.h>
+-#include <linux/clocksource.h>
+-#include <linux/timecounter.h>
+-
+-#include <asm/io.h>
+-
+-#define MTTCAN_RX_FIFO_INTR     (0xFF)
+-#define MTTCAN_RX_HP_INTR       (0x1 << 8)
+-#define MTTCAN_TX_EV_FIFO_INTR  (0xF << 12)
+-
+-#define MTTCAN_ERR_INTR       (0x1FF9 << 17)
+-#define MTTCAN_BUS_OFF        (1 << 25)
+-#define MTTCAN_ERR_WARN       (1 << 24)
+-#define MTTCAN_ERR_PASS       (1 << 23)
+-
+-#define MTT_CAN_NAPI_WEIGHT	64
+-#define MTT_CAN_TX_OBJ_NUM	32
+-#define MTT_CAN_MAX_MRAM_ELEMS	9
+-#define MTT_MAX_TX_CONF		4
+-#define MTT_MAX_RX_CONF		3
+-
+-#define MTTCAN_POLL_TIME	50
+-#define MTTCAN_HWTS_ROLLOVER	250
+-/* block period in ms */
+-#define TX_BLOCK_PERIOD		200
+-
+-struct mttcan_priv {
+-	struct can_priv can;
+-	struct ttcan_controller *ttcan;
+-	struct delayed_work can_work;
+-	struct delayed_work drv_restart_work;
+-	struct napi_struct napi;
+-	struct net_device *dev;
+-	struct device *device;
+-	struct clk *can_clk, *host_clk;
+-	struct timer_list timer;
+-	struct cyclecounter cc;
+-	struct timecounter tc;
+-	struct hwtstamp_config hwtstamp_config;
+-	raw_spinlock_t tc_lock; /* lock to protect timecounter infra */
+-	spinlock_t tslock; /* lock to protect ioctl */
+-	spinlock_t tx_lock; /* lock to protect transmit path */
+-	void __iomem *regs;
+-	void __iomem *mres;
+-	void *std_shadow;
+-	void *xtd_shadow;
+-	void *tmc_shadow;
+-	u32 gfc_reg;
+-	u32 xidam_reg;
+-	u32 irq_flags;
+-	u32 irq_ttflags;
+-	u32 irqstatus;
+-	u32 tt_irqstatus;
+-	int tt_intrs;
+-	int tt_param[2];
+-	u32 mram_param[MTT_CAN_MAX_MRAM_ELEMS];
+-	u32 tx_conf[MTT_MAX_TX_CONF]; /*<txb, txq, txq_mode, txb_dsize>*/
+-	u32 rx_conf[MTT_MAX_RX_CONF]; /*<rxb_dsize, rxq0_dsize, rxq1_dsize>*/
+-	bool poll;
+-	bool hwts_rx_en;
+-};
+-
+-int mttcan_create_sys_files(struct device *dev);
+-void mttcan_delete_sys_files(struct device *dev);
+-#endif
+diff --git a/drivers/net/can/mttcan/include/m_ttcan.h b/drivers/net/can/mttcan/mttcan.h
+similarity index 85%
+rename from drivers/net/can/mttcan/include/m_ttcan.h
+rename to drivers/net/can/mttcan/mttcan.h
+index 1c418e74e..e056dede9 100644
+--- a/drivers/net/can/mttcan/include/m_ttcan.h
++++ b/drivers/net/can/mttcan/mttcan.h
+@@ -3,11 +3,96 @@
+  * SPDX-FileCopyrightText: Copyright (c) 2022-2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+  */
+ 
+-#ifndef __M_TTCAN_DEF
+-#define __M_TTCAN_DEF
++#ifndef _MTTCAN_H
++#define _MTTCAN_H
++
++#include "mttcan_regs.h"
++
++#include <linux/list.h>
++#include <linux/vmalloc.h>
++#include <linux/slab.h>
++#include <linux/kernel.h>
++#include <linux/netdevice.h>
++#include <linux/can/dev.h>
++#include <linux/kernel.h>
++#include <linux/module.h>
++#include <linux/interrupt.h>
++#include <linux/delay.h>
++#include <linux/if_arp.h>
++#include <linux/if_ether.h>
++#include <linux/io.h>
++#include <linux/platform_device.h>
++#include <linux/clk.h>
++#include <linux/reset.h>
++#include <linux/of.h>
++#include <linux/of_device.h>
++#include <linux/pinctrl/consumer.h>
++#include <linux/pm_runtime.h>
++#include <linux/net_tstamp.h>
++#include <linux/spinlock.h>
++#include <linux/clocksource.h>
++#include <linux/timecounter.h>
++
++#include <asm/io.h>
++
++#define MTTCAN_RX_FIFO_INTR     (0xFF)
++#define MTTCAN_RX_HP_INTR       (0x1 << 8)
++#define MTTCAN_TX_EV_FIFO_INTR  (0xF << 12)
++
++#define MTTCAN_ERR_INTR       (0x1FF9 << 17)
++#define MTTCAN_BUS_OFF        (1 << 25)
++#define MTTCAN_ERR_WARN       (1 << 24)
++#define MTTCAN_ERR_PASS       (1 << 23)
++
++#define MTT_CAN_NAPI_WEIGHT	64
++#define MTT_CAN_TX_OBJ_NUM	32
++#define MTT_CAN_MAX_MRAM_ELEMS	9
++#define MTT_MAX_TX_CONF		4
++#define MTT_MAX_RX_CONF		3
++
++#define MTTCAN_POLL_TIME	50
++#define MTTCAN_HWTS_ROLLOVER	250
++/* block period in ms */
++#define TX_BLOCK_PERIOD		200
++
++struct mttcan_priv {
++	struct can_priv can;
++	struct ttcan_controller *ttcan;
++	struct delayed_work can_work;
++	struct delayed_work drv_restart_work;
++	struct napi_struct napi;
++	struct net_device *dev;
++	struct device *device;
++	struct clk *can_clk, *host_clk;
++	struct timer_list timer;
++	struct cyclecounter cc;
++	struct timecounter tc;
++	struct hwtstamp_config hwtstamp_config;
++	raw_spinlock_t tc_lock; /* lock to protect timecounter infra */
++	spinlock_t tslock; /* lock to protect ioctl */
++	spinlock_t tx_lock; /* lock to protect transmit path */
++	void __iomem *regs;
++	void __iomem *mres;
++	void *std_shadow;
++	void *xtd_shadow;
++	void *tmc_shadow;
++	u32 gfc_reg;
++	u32 xidam_reg;
++	u32 irq_flags;
++	u32 irq_ttflags;
++	u32 irqstatus;
++	u32 tt_irqstatus;
++	int tt_intrs;
++	int tt_param[2];
++	u32 mram_param[MTT_CAN_MAX_MRAM_ELEMS];
++	u32 tx_conf[MTT_MAX_TX_CONF]; /*<txb, txq, txq_mode, txb_dsize>*/
++	u32 rx_conf[MTT_MAX_RX_CONF]; /*<rxb_dsize, rxq0_dsize, rxq1_dsize>*/
++	bool poll;
++	bool hwts_rx_en;
++};
+ 
+-#include "m_ttcan_regdef.h"
+-#include "m_ttcan_linux.h"
++int mttcan_create_sys_files(struct device *dev);
++void mttcan_delete_sys_files(struct device *dev);
+ 
+ /*      Message RAM config  */
+ /*	+-------------------+
+diff --git a/drivers/net/can/mttcan/native/m_ttcan_linux.c b/drivers/net/can/mttcan/mttcan_core.c
+similarity index 99%
+rename from drivers/net/can/mttcan/native/m_ttcan_linux.c
+rename to drivers/net/can/mttcan/mttcan_core.c
+index 298ddc7b9..56d9f0271 100644
+--- a/drivers/net/can/mttcan/native/m_ttcan_linux.c
++++ b/drivers/net/can/mttcan/mttcan_core.c
+@@ -4,7 +4,7 @@
+ #include <linux/math64.h>
+ #include <linux/platform_device.h>
+ 
+-#include "../include/m_ttcan.h"
++#include "mttcan.h"
+ 
+ #define CAN_MSG_FLUSH_TIMEOUT	100
+ static void mttcan_start(struct net_device *dev);
+diff --git a/drivers/net/can/mttcan/hal/m_ttcan.c b/drivers/net/can/mttcan/mttcan_hw.c
+similarity index 99%
+rename from drivers/net/can/mttcan/hal/m_ttcan.c
+rename to drivers/net/can/mttcan/mttcan_hw.c
+index cdfe28d0d..0d97e41f3 100644
+--- a/drivers/net/can/mttcan/hal/m_ttcan.c
++++ b/drivers/net/can/mttcan/mttcan_hw.c
+@@ -3,7 +3,7 @@
+  * SPDX-FileCopyrightText: Copyright (c) 2022-2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+  */
+ 
+-#include "../include/m_ttcan.h"
++#include "mttcan.h"
+ #include <asm/io.h>
+ #include <linux/delay.h>
+ 
+diff --git a/drivers/net/can/mttcan/hal/m_ttcan_intr.c b/drivers/net/can/mttcan/mttcan_intr.c
+similarity index 97%
+rename from drivers/net/can/mttcan/hal/m_ttcan_intr.c
+rename to drivers/net/can/mttcan/mttcan_intr.c
+index c3a1bc885..c2beb4198 100644
+--- a/drivers/net/can/mttcan/hal/m_ttcan_intr.c
++++ b/drivers/net/can/mttcan/mttcan_intr.c
+@@ -3,7 +3,7 @@
+  * Copyright (c) 2022, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+  */
+ 
+-#include "../include/m_ttcan.h"
++#include "mttcan.h"
+ 
+ void ttcan_clear_intr(struct ttcan_controller *ttcan)
+ {
+diff --git a/drivers/net/can/mttcan/hal/m_ttcan_list.c b/drivers/net/can/mttcan/mttcan_list.c
+similarity index 98%
+rename from drivers/net/can/mttcan/hal/m_ttcan_list.c
+rename to drivers/net/can/mttcan/mttcan_list.c
+index cd228148d..972128079 100644
+--- a/drivers/net/can/mttcan/hal/m_ttcan_list.c
++++ b/drivers/net/can/mttcan/mttcan_list.c
+@@ -3,7 +3,7 @@
+  * Copyright (c) 2022, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+  */
+ 
+-#include "../include/m_ttcan.h"
++#include "mttcan.h"
+ 
+ #define TTCAN_MAX_LIST_MEMBERS 128
+ 
+diff --git a/drivers/net/can/mttcan/hal/m_ttcan_ram.c b/drivers/net/can/mttcan/mttcan_mram.c
+similarity index 99%
+rename from drivers/net/can/mttcan/hal/m_ttcan_ram.c
+rename to drivers/net/can/mttcan/mttcan_mram.c
+index bfcb0d3cf..e873cbcb9 100644
+--- a/drivers/net/can/mttcan/hal/m_ttcan_ram.c
++++ b/drivers/net/can/mttcan/mttcan_mram.c
+@@ -3,7 +3,7 @@
+  * Copyright (c) 2022-2023, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+  */
+ 
+-#include "../include/m_ttcan.h"
++#include "mttcan.h"
+ 
+ int ttcan_read_txevt_ram(struct ttcan_controller *ttcan, u32 read_addr,
+ 				struct mttcan_tx_evt_element *txevt)
+diff --git a/drivers/net/can/mttcan/include/m_ttcan_regdef.h b/drivers/net/can/mttcan/mttcan_regs.h
+similarity index 99%
+rename from drivers/net/can/mttcan/include/m_ttcan_regdef.h
+rename to drivers/net/can/mttcan/mttcan_regs.h
+index d44b853e7..1592cc7c7 100644
+--- a/drivers/net/can/mttcan/include/m_ttcan_regdef.h
++++ b/drivers/net/can/mttcan/mttcan_regs.h
+@@ -3,8 +3,8 @@
+  * Copyright (c) 2022, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+  */
+ 
+-#ifndef M_TTCAN_REGDEF_H_
+-#define M_TTCAN_REGDEF_H_
++#ifndef _MTTCAN_REGS_H
++#define _MTTCAN_REGS_H
+ 
+ #define ADR_MTTCAN_CREL   0x00
+ 
+@@ -855,4 +855,4 @@ struct mttcan_trig_mem_element {
+ #define TX_BUF_DLC_SHIFT 16
+ #define TX_BUF_DLC_MASK  (0xF << TX_BUF_DLC_SHIFT)
+ 
+-#endif /* M_TTCAN_REGDEF_H_ */
++#endif /* _MTTCAN_REGS_H */
+diff --git a/drivers/net/can/mttcan/native/m_ttcan_sys.c b/drivers/net/can/mttcan/mttcan_sysfs.c
+similarity index 99%
+rename from drivers/net/can/mttcan/native/m_ttcan_sys.c
+rename to drivers/net/can/mttcan/mttcan_sysfs.c
+index 1b6570e10..f5ee4bf37 100644
+--- a/drivers/net/can/mttcan/native/m_ttcan_sys.c
++++ b/drivers/net/can/mttcan/mttcan_sysfs.c
+@@ -5,7 +5,7 @@
+ 
+ #include <linux/nospec.h>
+ 
+-#include "../include/m_ttcan.h"
++#include "mttcan.h"
+ 
+ static int mttcan_check_fec_validity(struct mttcan_priv *priv,
+ 				     unsigned int fec);
+diff --git a/drivers/net/can/mttcan/hal/m_ttcan_tt.c b/drivers/net/can/mttcan/mttcan_tt.c
+similarity index 99%
+rename from drivers/net/can/mttcan/hal/m_ttcan_tt.c
+rename to drivers/net/can/mttcan/mttcan_tt.c
+index 4c13b1ff0..fd85e01f7 100644
+--- a/drivers/net/can/mttcan/hal/m_ttcan_tt.c
++++ b/drivers/net/can/mttcan/mttcan_tt.c
+@@ -3,7 +3,7 @@
+  * Copyright (c) 2022, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+  */
+ 
+-#include "../include/m_ttcan.h"
++#include "mttcan.h"
+ 
+ /* TT Reference Message Config */
+ #define TTRMC_REF_PAYLOAD	(0x1 << 31)
+-- 
+2.43.0
+

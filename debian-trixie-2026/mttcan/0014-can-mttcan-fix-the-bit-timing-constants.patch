@@ -1,0 +1,63 @@
+From 9ab235643ca8a5903d297afc743d8acbaaa72d7f Mon Sep 17 00:00:00 2001
+From: Oliver Hartkopp <socketcan@hartkopp.net>
+Date: Tue, 1 Dec 2026 20:00:29 +0000
+Subject: [PATCH 14/17] can: mttcan: fix the bit timing constants
+
+The NVIDIA bit timing constants use the register field ranges instead
+of the resulting bit timing values (register field + 1): tseg2_min = 0
+can not be represented by the hardware, the maximum values are one too
+small and the maximum data bitrate prescaler is 15 instead of 32.
+
+Use the same constants as the M_CAN driver.
+
+Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
+---
+ drivers/net/can/mttcan/mttcan_core.c | 21 +++++++++++----------
+ 1 file changed, 11 insertions(+), 10 deletions(-)
+
+diff --git a/drivers/net/can/mttcan/mttcan_core.c b/drivers/net/can/mttcan/mttcan_core.c
+index 949b87889..9bcf1d6e8 100644
+--- a/drivers/net/can/mttcan/mttcan_core.c
++++ b/drivers/net/can/mttcan/mttcan_core.c
+@@ -142,27 +142,28 @@ static int mttcan_hw_reinit(const struct mttcan_priv *priv)
+ 	return err;
+ }
+ 
++/* same limits as the M_CAN driver (register field + 1) */
+ static const struct can_bittiming_const mttcan_normal_bittiming_const = {
+ 	.name = KBUILD_MODNAME,
+ 	.tseg1_min = 2,		/* Time segment 1 = prop_seg + phase_seg1 */
+-	.tseg1_max = 255,
+-	.tseg2_min = 0,		/* Time segment 2 = phase_seg2 */
+-	.tseg2_max = 127,
+-	.sjw_max = 127,
++	.tseg1_max = 256,
++	.tseg2_min = 2,		/* Time segment 2 = phase_seg2 */
++	.tseg2_max = 128,
++	.sjw_max = 128,
+ 	.brp_min = 1,
+-	.brp_max = 511,
++	.brp_max = 512,
+ 	.brp_inc = 1,
+ };
+ 
+ static const struct can_bittiming_const mttcan_data_bittiming_const = {
+ 	.name = KBUILD_MODNAME,
+ 	.tseg1_min = 1,		/* Time segment 1 = prop_seg + phase_seg1 */
+-	.tseg1_max = 31,
+-	.tseg2_min = 0,		/* Time segment 2 = phase_seg2 */
+-	.tseg2_max = 15,
+-	.sjw_max = 15,
++	.tseg1_max = 32,
++	.tseg2_min = 1,		/* Time segment 2 = phase_seg2 */
++	.tseg2_max = 16,
++	.sjw_max = 16,
+ 	.brp_min = 1,
+-	.brp_max = 15,
++	.brp_max = 32,
+ 	.brp_inc = 1,
+ };
+ 
+-- 
+2.43.0
+

@@ -1,0 +1,238 @@
+From 44a642ddcdcf6ad2e2a835b45420aaa16bfdae7b Mon Sep 17 00:00:00 2001
+From: Oliver Hartkopp <socketcan@hartkopp.net>
+Date: Tue, 1 Dec 2026 20:01:30 +0000
+Subject: [PATCH 16/17] can: mttcan: handle TT interrupts on interrupt line 1
+
+The TT interrupts were handled together with all other interrupts and
+the regular TT events (start of basic cycle, start of matrix cycle,
+start of gap, ...) were printed to the kernel log on every occurrence,
+i.e. in every basic cycle. The TT interrupts were also enabled in
+event-driven mode.
+
+- enable the TT interrupts only in time-triggered mode (tt-param) with
+  a default mask of the TT error interrupts and the start of basic
+  cycle, start of matrix cycle, start of gap and global time wrap events
+- route the TT interrupts to interrupt line 1 (TTILS, ILE.EINT1) and
+  handle them in an own interrupt handler if the "int1" interrupt is
+  available (STM32MP15), otherwise in the common interrupt handler
+- acknowledge exactly the handled TT interrupts
+- count the TT interrupts per source (tt_irq_count[]) instead of
+  printing them, print only the TT errors (rate limited)
+
+Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
+---
+ drivers/net/can/mttcan/mttcan.h      |  10 +++
+ drivers/net/can/mttcan/mttcan_core.c | 101 ++++++++++++++++-----------
+ drivers/net/can/mttcan/mttcan_intr.c |   6 +-
+ 3 files changed, 75 insertions(+), 42 deletions(-)
+
+diff --git a/drivers/net/can/mttcan/mttcan.h b/drivers/net/can/mttcan/mttcan.h
+index 38f9b1e53..3e0a6e07c 100644
+--- a/drivers/net/can/mttcan/mttcan.h
++++ b/drivers/net/can/mttcan/mttcan.h
+@@ -49,6 +49,13 @@
+ #define MTT_MAX_RX_CONF		3
+ 
+ #define MTTCAN_HWTS_ROLLOVER	250
++
++/* TT interrupts (TTIR/TTIE bits 0..18) */
++#define MTTCAN_TTIR_NUM		19
++/* GTD, GTE, TXU, TXO, SE1, SE2, ELC, IWT, WT, AW, CER */
++#define MTTCAN_TTIR_ERRORS	0x7FF00
++/* errors + start of basic/matrix cycle, start of gap, global time wrap */
++#define MTTCAN_TTIE_DEFAULT	(MTTCAN_TTIR_ERRORS | 0x8B)
+ /* block period in ms */
+ #define TX_BLOCK_PERIOD		200
+ 
+@@ -76,6 +83,8 @@ struct mttcan_priv {
+ 	u32 irq_flags;
+ 	u32 irq_ttflags;
+ 	int tt_intrs;
++	int tt_irq;
++	u32 tt_irq_count[MTTCAN_TTIR_NUM];
+ 	int tt_param[2];
+ 	u32 mram_param[MTT_CAN_MAX_MRAM_ELEMS];
+ 	u32 tx_conf[MTT_MAX_TX_CONF]; /*<txb, txq, txq_mode, txb_dsize>*/
+@@ -340,6 +349,7 @@ struct ttcan_controller {
+ 	u32 tt_mem_elements;
+ 	u32 tdc;
+ 	u32 tdc_offset;
++	bool tt_irq_line1;	/* TT interrupts routed to interrupt line 1 */
+ 	unsigned long tx_object;
+ 	unsigned long tx_obj_cancelled;
+ };
+diff --git a/drivers/net/can/mttcan/mttcan_core.c b/drivers/net/can/mttcan/mttcan_core.c
+index ba2d387ca..bf95df6b8 100644
+--- a/drivers/net/can/mttcan/mttcan_core.c
++++ b/drivers/net/can/mttcan/mttcan_core.c
+@@ -20,7 +20,8 @@ static int mttcan_hw_init(struct mttcan_priv *priv)
+ 	 * (or Tx complete if no Tx event FIFO is configured).
+ 	 */
+ 	ie = 0x3BBEF7FF & ~MTT_IR_HPM_MASK;
+-	ttie = 0x50C03;
++	/* TT interrupts only in time-triggered operation */
++	ttie = priv->tt_param[0] ? MTTCAN_TTIE_DEFAULT : 0;
+ 	err = ttcan_controller_init(ttcan, ie, ttie);
+ 	if (err)
+ 		return err;
+@@ -777,53 +778,53 @@ static void mttcan_handle_errors(struct net_device *dev, u32 ir, u32 psr)
+ 		netdev_warn(dev, "mram Bit error detected and uncorrected\n");
+ }
+ 
++static const char * const mttcan_ttir_names[MTTCAN_TTIR_NUM] = {
++	"SBC", "SMC", "CSM", "SOG", "RTMI", "TTMI", "SWE", "GTW", "GTD",
++	"GTE", "TXU", "TXO", "SE1", "SE2", "ELC", "IWT", "WT", "AW", "CER",
++};
++
+ static void mttcan_handle_tt_irq(struct net_device *dev, u32 ttir)
+ {
+ 	struct mttcan_priv *priv = netdev_priv(dev);
+-	u32 ttost = 0;
++	u32 err = ttir & MTTCAN_TTIR_ERRORS;
++	unsigned long bits = ttir;
++	unsigned int bit;
++
++	/* count the TT interrupts instead of logging the regular events
++	 * (start of basic/matrix cycle, start of gap, ...)
++	 */
++	for_each_set_bit(bit, &bits, MTTCAN_TTIR_NUM)
++		priv->tt_irq_count[bit]++;
+ 
+ 	/* If tt_stop > 0, then stop when TT interrupt count > tt_stop */
+ 	if (priv->tt_param[1] && priv->tt_intrs++ > priv->tt_param[1])
+ 		ttcan_set_config_change_enable(priv->ttcan);
+ 
+-	if (ttir & 0x7B100)
+-		ttost = ttcan_get_ttost(priv->ttcan);
+-
+-	if (ttir & MTT_TTIR_CER_MASK)
+-		netdev_warn(dev, "TT Configuration Error\n");
+-	if (ttir & MTT_TTIR_AW_MASK)
+-		netdev_warn(dev, "TT Application wdt triggered\n");
+-	if (ttir & MTT_TTIR_WT_MASK)
+-		netdev_warn(dev, "TT Referrence Mesg missing\n");
+-	if (ttir & MTT_TTIR_IWT_MASK)
+-		netdev_warn(dev, "TT Initialization Watch Triggered\n");
+-	if (ttir & MTT_TTIR_SE2_MASK || ttir & MTT_TTIR_SE1_MASK)
+-		netdev_warn(dev, "TT Scheduling error SE%d\n",
+-			    (ttir & MTT_TTIR_SE1_MASK) ? 1 : 2);
+-	if (ttir & MTT_TTIR_TXO_MASK)
+-		netdev_warn(dev, "TT Tx count overflow\n");
+-	if (ttir & MTT_TTIR_TXU_MASK)
+-		netdev_warn(dev, "TT Tx count underflow\n");
+-	if (ttir & MTT_TTIR_GTE_MASK)
+-		netdev_warn(dev, "TT Global timer error\n");
+-	if (ttir & MTT_TTIR_GTD_MASK)
+-		netdev_warn(dev, "TT Global time discontinuity\n");
+-	if (ttir & MTT_TTIR_GTW_MASK)
+-		netdev_info(dev, "TT Global time wrapped\n");
+-	if (ttir & MTT_TTIR_SWE_MASK)
+-		netdev_info(dev, "TT Stop watch event\n");
+-	if (ttir & MTT_TTIR_TTMI_MASK)
+-		netdev_warn(dev, "TT TMI event (int)\n");
+-	if (ttir & MTT_TTIR_RTMI_MASK)
+-		netdev_warn(dev, "TT Register TMI\n");
+-	if (ttir & MTT_TTIR_SOG_MASK)
+-		netdev_info(dev, "TT Start of Gap\n");
+-	if (ttir & MTT_TTIR_SMC_MASK)
+-		netdev_info(dev, "TT Start of Matrix Cycle\n");
+-	if (ttir & MTT_TTIR_SBC_MASK)
+-		netdev_info(dev, "TT Start of Basic Cycle\n");
+-	if (ttost)
+-		netdev_err(dev, "TTOST 0x%x\n", ttost);
++	if (err && net_ratelimit()) {
++		bits = err;
++		for_each_set_bit(bit, &bits, MTTCAN_TTIR_NUM)
++			netdev_warn(dev, "TT error %s, TTOST 0x%08x\n",
++				    mttcan_ttir_names[bit],
++				    ttcan_get_ttost(priv->ttcan));
++	}
++}
++
++/* TT interrupts on interrupt line 1 */
++static irqreturn_t mttcan_tt_isr(int irq, void *dev_id)
++{
++	struct net_device *dev = (struct net_device *)dev_id;
++	struct mttcan_priv *priv = netdev_priv(dev);
++	u32 ttir;
++
++	ttir = ttcan_read_ttir(priv->ttcan);
++	if (!ttir)
++		return IRQ_NONE;
++
++	/* acknowledge exactly the interrupts handled in this run */
++	ttcan_ttir_write(priv->ttcan, ttir);
++	mttcan_handle_tt_irq(dev, ttir);
++
++	return IRQ_HANDLED;
+ }
+ 
+ static irqreturn_t mttcan_isr(int irq, void *dev_id)
+@@ -834,7 +835,8 @@ static irqreturn_t mttcan_isr(int irq, void *dev_id)
+ 	u32 ir, ttir, psr;
+ 
+ 	ir = ttcan_read_ir(ttcan);
+-	ttir = ttcan_read_ttir(ttcan);
++	/* TT interrupts are handled here only without interrupt line 1 */
++	ttir = ttcan->tt_irq_line1 ? 0 : ttcan_read_ttir(ttcan);
+ 
+ 	if (!ir && !ttir)
+ 		return IRQ_NONE;
+@@ -942,6 +944,16 @@ static int mttcan_open(struct net_device *dev)
+ 		goto fail;
+ 	}
+ 
++	if (priv->ttcan->tt_irq_line1) {
++		err = request_irq(priv->tt_irq, mttcan_tt_isr, 0, dev->name,
++				  dev);
++		if (err < 0) {
++			netdev_err(dev, "failed to request TT interrupt\n");
++			free_irq(dev->irq, dev);
++			goto fail;
++		}
++	}
++
+ 	can_rx_offload_enable(&priv->offload);
+ 	mttcan_start(dev);
+ 	netif_start_queue(dev);
+@@ -962,6 +974,8 @@ static int mttcan_close(struct net_device *dev)
+ 	netif_stop_queue(dev);
+ 	mttcan_stop(priv);
+ 	can_rx_offload_disable(&priv->offload);
++	if (priv->ttcan->tt_irq_line1)
++		free_irq(priv->tt_irq, dev);
+ 	free_irq(dev->irq, dev);
+ 
+ 	/* When we do power_down, it resets the mttcan HW by setting
+@@ -1351,6 +1365,11 @@ static int mttcan_probe(struct platform_device *pdev)
+ 	priv->ttcan->mram_size = mesg_ram->end - mesg_ram->start + 1;
+ 	priv->ttcan->mram_vbase = mram_addr;
+ 
++	/* TT interrupts on the second interrupt line (if available) */
++	priv->tt_irq = platform_get_irq_byname_optional(pdev, "int1");
++	if (priv->tt_param[0] && priv->tt_irq > 0)
++		priv->ttcan->tt_irq_line1 = true;
++
+ 	platform_set_drvdata(pdev, dev);
+ 	SET_NETDEV_DEV(dev, &pdev->dev);
+ 
+diff --git a/drivers/net/can/mttcan/mttcan_intr.c b/drivers/net/can/mttcan/mttcan_intr.c
+index c2beb4198..72d394083 100644
+--- a/drivers/net/can/mttcan/mttcan_intr.c
++++ b/drivers/net/can/mttcan/mttcan_intr.c
+@@ -51,7 +51,11 @@ void ttcan_set_intrpts(struct ttcan_controller *ttcan, int enable)
+ 		ttcan_write32(ttcan, ADR_MTTCAN_IE, ttcan->intr_enable_reg);
+ 		ttcan_write32(ttcan, ADR_MTTCAN_TTIE,
+ 			ttcan->intr_tt_enable_reg);
+-		ttcan_write32(ttcan, ADR_MTTCAN_ILE, 0x1);
++		/* TT interrupts on interrupt line 1 if available */
++		ttcan_write32(ttcan, ADR_MTTCAN_TTILS,
++			      ttcan->tt_irq_line1 ? ttcan->intr_tt_enable_reg : 0);
++		ttcan_write32(ttcan, ADR_MTTCAN_ILE,
++			      ttcan->tt_irq_line1 ? 0x3 : 0x1);
+ 	} else {
+ 		ttcan_write32(ttcan, ADR_MTTCAN_IE, 0);
+ 		ttcan_write32(ttcan, ADR_MTTCAN_TTIE, 0);
+-- 
+2.43.0
+

@@ -1,0 +1,384 @@
+From b0196fa7830e5b875f4ec14a41210fe4a736a863 Mon Sep 17 00:00:00 2001
+From: Oliver Hartkopp <socketcan@hartkopp.net>
+Date: Tue, 1 Dec 2026 20:00:03 +0000
+Subject: [PATCH 13/17] can: mttcan: use the CAN core state handling and
+ bus-off restart
+
+The driver implements the CAN state handling and the bus-off restart on
+its own:
+
+- leaving error warning/passive only updates can.state, no error frame
+  is sent, and if EP and EW are reset in the same interrupt the state is
+  set to error warning although the controller is error active
+- the bus-off restart is done by an own delayed work which does not
+  free the echo skbs of the discarded frames and busy-waits 12 ms for
+  the bus-off recovery sequence which is done by the controller anyway
+
+Use the CAN core helpers instead:
+
+- can_change_state() for all state changes (in both directions) with
+  the error counters in the error frame (CAN_ERR_CNT)
+- can_bus_off() and the restart of the CAN core (restart-ms or manual
+  restart) via do_set_mode(), which also frees the pending echo skbs
+
+mttcan_start() resets the Tx bookkeeping of the driver as setting
+CCCR.CCE resets the Tx FIFO/buffer state of the controller. This
+replaces the fix 'can: mttcan: free echo skbs on bus-off restart'.
+
+Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
+---
+ drivers/net/can/mttcan/mttcan.h      |   3 -
+ drivers/net/can/mttcan/mttcan_core.c | 226 ++++++++-------------------
+ drivers/net/can/mttcan/mttcan_hw.c   |   9 --
+ 3 files changed, 61 insertions(+), 177 deletions(-)
+
+diff --git a/drivers/net/can/mttcan/mttcan.h b/drivers/net/can/mttcan/mttcan.h
+index 90e5431d9..38f9b1e53 100644
+--- a/drivers/net/can/mttcan/mttcan.h
++++ b/drivers/net/can/mttcan/mttcan.h
+@@ -55,7 +55,6 @@
+ struct mttcan_priv {
+ 	struct can_priv can;
+ 	struct ttcan_controller *ttcan;
+-	struct delayed_work drv_restart_work;
+ 	struct can_rx_offload offload;
+ 	struct net_device *dev;
+ 	struct device *device;
+@@ -335,7 +334,6 @@ struct ttcan_controller {
+ 	size_t mram_base;
+ 	u32    mram_size;
+ 	u8 tx_buf_dlc[32];
+-	u32 proto_state;
+ 	u32 intr_enable_reg;
+ 	u32 intr_tt_enable_reg;
+ 	u32 ts_prescalar;
+@@ -432,7 +430,6 @@ int ttcan_write32_check(struct ttcan_controller *ttcan,
+ 			int offset, u32 val, u32 mask);
+ int ttcan_set_init(struct ttcan_controller *ttcan);
+ int ttcan_reset_init(struct ttcan_controller *ttcan);
+-void ttcan_bus_off_seq(struct ttcan_controller *ttcan);
+ int ttcan_set_power(struct ttcan_controller *ttcan, int value);
+ int ttcan_set_config_change_enable(struct ttcan_controller *ttcan);
+ void ttcan_reset_config_change_enable(struct ttcan_controller *ttcan);
+diff --git a/drivers/net/can/mttcan/mttcan_core.c b/drivers/net/can/mttcan/mttcan_core.c
+index 29087d691..949b87889 100644
+--- a/drivers/net/can/mttcan/mttcan_core.c
++++ b/drivers/net/can/mttcan/mttcan_core.c
+@@ -332,74 +332,59 @@ static void mttcan_rx_buffers(struct mttcan_priv *priv)
+ 	}
+ }
+ 
+-static int mttcan_state_change(struct net_device *dev,
+-			       enum can_state error_type)
++static enum can_state mttcan_psr_to_state(u32 psr)
++{
++	if (psr & MTT_PSR_BO_MASK)
++		return CAN_STATE_BUS_OFF;
++	if (psr & MTT_PSR_EP_MASK)
++		return CAN_STATE_ERROR_PASSIVE;
++	if (psr & MTT_PSR_EW_MASK)
++		return CAN_STATE_ERROR_WARNING;
++	return CAN_STATE_ERROR_ACTIVE;
++}
++
++/* report CAN state changes (in both directions) with the CAN core helpers */
++static void mttcan_handle_state_change(struct net_device *dev, u32 psr)
+ {
+-	u32 ecr;
+ 	struct mttcan_priv *priv = netdev_priv(dev);
++	enum can_state new_state = mttcan_psr_to_state(psr);
++	enum can_state tx_state, rx_state;
++	unsigned int txerr, rxerr;
+ 	struct can_frame *cf;
+ 	struct sk_buff *skb;
+-	struct can_berr_counter bec;
++	u32 ecr;
+ 
+-	/* propagate the error condition to the CAN stack */
+-	skb = alloc_can_err_skb(dev, &cf);
+-	if (unlikely(!skb))
+-		return 0;
++	if (new_state == priv->can.state)
++		return;
+ 
+ 	ecr = ttcan_read_ecr(priv->ttcan);
+-	bec.rxerr = (ecr & MTT_ECR_REC_MASK) >> MTT_ECR_REC_SHIFT;
+-	bec.txerr = (ecr & MTT_ECR_TEC_MASK) >> MTT_ECR_TEC_SHIFT;
+-
+-	switch (error_type) {
+-	case CAN_STATE_ERROR_WARNING:
+-		/* error warning state */
+-		priv->can.can_stats.error_warning++;
+-		priv->can.state = CAN_STATE_ERROR_WARNING;
+-		cf->can_id |= CAN_ERR_CRTL;
+-		cf->data[1] = (bec.txerr > bec.rxerr) ?
+-		    CAN_ERR_CRTL_TX_WARNING : CAN_ERR_CRTL_RX_WARNING;
+-		cf->data[6] = bec.txerr;
+-		cf->data[7] = bec.rxerr;
++	rxerr = (ecr & MTT_ECR_REC_MASK) >> MTT_ECR_REC_SHIFT;
++	txerr = (ecr & MTT_ECR_TEC_MASK) >> MTT_ECR_TEC_SHIFT;
++	/* REC is a 7 bit field, RP indicates the receive error passive level */
++	if (ecr & MTT_ECR_RP_MASK)
++		rxerr = max(rxerr, 128U);
+ 
+-		break;
+-	case CAN_STATE_ERROR_PASSIVE:
+-		/* error passive state */
+-		priv->can.can_stats.error_passive++;
+-		priv->can.state = CAN_STATE_ERROR_PASSIVE;
+-		cf->can_id |= CAN_ERR_CRTL;
+-		if (ecr & MTT_ECR_RP_MASK)
+-			cf->data[1] |= CAN_ERR_CRTL_RX_PASSIVE;
+-		if (bec.txerr > 127)
+-			cf->data[1] |= CAN_ERR_CRTL_TX_PASSIVE;
+-
+-		cf->data[6] = bec.txerr;
+-		cf->data[7] = bec.rxerr;
+-		break;
+-	case CAN_STATE_BUS_OFF:
+-		/* bus-off state */
+-		priv->can.state = CAN_STATE_BUS_OFF;
+-		cf->can_id |= CAN_ERR_BUSOFF;
+-		/*
+-		 * disable all interrupts in bus-off mode to ensure that
+-		 * the CPU is not hogged down
+-		 */
+-		ttcan_set_intrpts(priv->ttcan, 0);
+-		priv->can.can_stats.bus_off++;
+-		priv->ttcan->tx_object = 0;
+-		netif_stop_queue(dev);
+-		netif_carrier_off(dev);
++	tx_state = txerr >= rxerr ? new_state : CAN_STATE_ERROR_ACTIVE;
++	rx_state = txerr <= rxerr ? new_state : CAN_STATE_ERROR_ACTIVE;
+ 
+-		if (priv->can.restart_ms)
+-			schedule_delayed_work(&priv->drv_restart_work,
+-					msecs_to_jiffies(priv->can.restart_ms));
++	skb = alloc_can_err_skb(dev, &cf);
++	can_change_state(dev, skb ? cf : NULL, tx_state, rx_state);
+ 
+-		break;
+-	default:
+-		break;
++	if (new_state == CAN_STATE_BUS_OFF) {
++		/* The controller sets CCCR.INIT on its own when going bus-off.
++		 * Disable all interrupts until the restart (by the CAN core
++		 * after restart-ms or manually) to not hog the CPU.
++		 */
++		ttcan_set_intrpts(priv->ttcan, 0);
++		can_bus_off(dev);
++	} else if (skb) {
++		cf->can_id |= CAN_ERR_CNT;
++		cf->data[6] = min(txerr, 255U);
++		cf->data[7] = min(rxerr, 255U);
+ 	}
+-	mttcan_queue_skb(priv, skb, mttcan_get_timestamp(priv));
+ 
+-	return 1;
++	if (skb)
++		mttcan_queue_skb(priv, skb, mttcan_get_timestamp(priv));
+ }
+ 
+ static int mttcan_handle_bus_err(struct net_device *dev,
+@@ -671,105 +656,39 @@ static void mttcan_timer_cb(struct timer_list *timer)
+ 			jiffies + (msecs_to_jiffies(MTTCAN_HWTS_ROLLOVER)));
+ }
+ 
+-/* Free the echo skbs of all pending transmissions. Used when the Tx state of
+- * the controller is reset (CCCR.CCE resets TXBRP/TXFQS/TXBTO/TXBCF), e.g. when
+- * restarting the controller after bus-off.
+- */
+-static void mttcan_flush_echo_skb(struct net_device *dev)
+-{
+-	struct mttcan_priv *priv = netdev_priv(dev);
+-	int i;
+-
+-	for (i = 0; i < priv->can.echo_skb_max; i++) {
+-		if (priv->can.echo_skb[i]) {
+-			can_free_echo_skb(dev, i, NULL);
+-			dev->stats.tx_dropped++;
+-			dev->stats.tx_aborted_errors++;
+-		}
+-	}
+-
+-	priv->ttcan->tx_object = 0;
+-	priv->ttcan->tx_obj_cancelled = 0;
+-}
+-
+-static void mttcan_bus_off_restart(struct work_struct *work)
+-{
+-	struct delayed_work *dwork = to_delayed_work(work);
+-	struct mttcan_priv *priv = container_of(dwork, struct mttcan_priv,
+-			drv_restart_work);
+-	struct net_device *dev = priv->dev;
+-	struct net_device_stats *stats = &dev->stats;
+-	struct sk_buff *skb;
+-	struct can_frame *cf;
+-
+-	/* send restart message upstream */
+-	skb = alloc_can_err_skb(dev, &cf);
+-	if (!skb) {
+-		netdev_err(dev, "error skb allocation failed\n");
+-		goto restart;
+-	}
+-	cf->can_id |= CAN_ERR_RESTARTED;
+-
+-	netif_rx(skb);
+-
+-	stats->rx_packets++;
+-	stats->rx_bytes += cf->can_dlc;
+-
+-restart:
+-	netdev_dbg(dev, "restarted\n");
+-	priv->can.can_stats.restarts++;
+-
+-	/* mttcan_start() resets the Tx FIFO/buffer state of the controller:
+-	 * the frames pending at bus-off are discarded
+-	 */
+-	mttcan_flush_echo_skb(dev);
+-	mttcan_start(dev);
+-	netif_start_queue(dev);
+-	netif_carrier_on(dev);
+-}
+-
+ static void mttcan_start(struct net_device *dev)
+ {
+ 	struct mttcan_priv *priv = netdev_priv(dev);
+ 	struct ttcan_controller *ttcan = priv->ttcan;
+-	u32 psr = 0;
++	u32 psr;
+ 
+-	if (ttcan->proto_state) {
+-		psr = ttcan->proto_state;
+-		ttcan->proto_state = 0;
+-	} else {
+-		psr = ttcan_read_psr(ttcan);
+-	}
++	/* Setting CCCR.CCE in mttcan_controller_config() resets the Tx
++	 * FIFO/buffer state of the controller (TXBRP, TXFQS, TXBTO, TXBCF).
++	 * The echo skbs of pending frames are freed by the CAN core before a
++	 * restart (can_restart()) and in close_candev().
++	 */
++	ttcan->tx_object = 0;
++	ttcan->tx_obj_cancelled = 0;
+ 
+-	if (psr & MTT_PSR_BO_MASK) {
+-		/* Set state as Error Active after restart from BUS OFF */
+-		priv->can.state = CAN_STATE_ERROR_ACTIVE;
+-	} else if (psr & MTT_PSR_EP_MASK) {
+-		/* Error Passive */
+-		priv->can.state = CAN_STATE_ERROR_PASSIVE;
+-	} else if (psr & MTT_PSR_EW_MASK) {
+-		/* Error Warning */
+-		priv->can.state = CAN_STATE_ERROR_WARNING;
+-	} else {
+-		/* Error Active */
++	psr = ttcan_read_psr(ttcan);
++	if (psr & MTT_PSR_BO_MASK)
++		/* the bus-off recovery is done by the controller */
+ 		priv->can.state = CAN_STATE_ERROR_ACTIVE;
+-	}
++	else
++		priv->can.state = mttcan_psr_to_state(psr);
+ 
+ 	mttcan_controller_config(dev);
+ 
+ 	ttcan_clear_intr(ttcan);
+ 	ttcan_clear_tt_intr(ttcan);
+ 
+-	/* start Tx/Rx and enable protected mode */
+-	if (!priv->tt_param[0]) {
++	/* start Tx/Rx and enable protected mode. After a bus-off the
++	 * controller waits for 129 occurrences of bus idle before it takes
++	 * part in the bus activities again.
++	 */
++	if (!priv->tt_param[0])
+ 		ttcan_reset_init(ttcan);
+ 
+-		if (psr & MTT_PSR_BO_MASK) {
+-			netdev_info(dev, "wait for bus off seq\n");
+-			ttcan_bus_off_seq(ttcan);
+-		}
+-	}
+-
+ 	ttcan_set_intrpts(priv->ttcan, 1);
+ }
+ 
+@@ -778,7 +697,6 @@ static void mttcan_stop(struct mttcan_priv *priv)
+ 	ttcan_set_intrpts(priv->ttcan, 0);
+ 
+ 	priv->can.state = CAN_STATE_STOPPED;
+-	priv->ttcan->proto_state = 0;
+ 
+ 	ttcan_set_config_change_enable(priv->ttcan);
+ }
+@@ -835,28 +753,8 @@ static void mttcan_handle_errors(struct net_device *dev, u32 ir, u32 psr)
+ {
+ 	struct mttcan_priv *priv = netdev_priv(dev);
+ 
+-	if ((ir & MTT_IR_EW_MASK) && (psr & MTT_PSR_EW_MASK)) {
+-		mttcan_state_change(dev, CAN_STATE_ERROR_WARNING);
+-		netdev_warn(dev, "entered error warning state\n");
+-	}
+-	if ((ir & MTT_IR_EP_MASK) && (psr & MTT_PSR_EP_MASK)) {
+-		mttcan_state_change(dev, CAN_STATE_ERROR_PASSIVE);
+-		netdev_err(dev, "entered error passive state\n");
+-	}
+-	if ((ir & MTT_IR_BO_MASK) && (psr & MTT_PSR_BO_MASK)) {
+-		mttcan_state_change(dev, CAN_STATE_BUS_OFF);
+-		netdev_err(dev, "entered bus off state\n");
+-	}
+-	if (((ir & MTT_IR_EP_MASK) && !(psr & MTT_PSR_EP_MASK)) ||
+-	    ((ir & MTT_IR_EW_MASK) && !(psr & MTT_PSR_EW_MASK))) {
+-		if (ir & MTT_IR_EP_MASK) {
+-			netdev_dbg(dev, "left error passive state\n");
+-			priv->can.state = CAN_STATE_ERROR_WARNING;
+-		} else {
+-			netdev_dbg(dev, "left error warning state\n");
+-			priv->can.state = CAN_STATE_ERROR_ACTIVE;
+-		}
+-	}
++	if (ir & (MTT_IR_EW_MASK | MTT_IR_EP_MASK | MTT_IR_BO_MASK))
++		mttcan_handle_state_change(dev, psr);
+ 
+ 	/* Handle Bus error change */
+ 	if ((priv->can.ctrlmode & CAN_CTRLMODE_BERR_REPORTING) &&
+@@ -948,7 +846,6 @@ static irqreturn_t mttcan_isr(int irq, void *dev_id)
+ 
+ 	if (ir & MTTCAN_ERR_INTR) {
+ 		psr = ttcan_read_psr(ttcan);
+-		ttcan->proto_state = psr;
+ 		mttcan_handle_errors(dev, ir, psr);
+ 	}
+ 
+@@ -1457,7 +1354,6 @@ static int mttcan_probe(struct platform_device *pdev)
+ 	platform_set_drvdata(pdev, dev);
+ 	SET_NETDEV_DEV(dev, &pdev->dev);
+ 
+-	INIT_DELAYED_WORK(&priv->drv_restart_work, mttcan_bus_off_restart);
+ 
+ 	ret = mttcan_prepare_clock(priv);
+ 	if (ret)
+diff --git a/drivers/net/can/mttcan/mttcan_hw.c b/drivers/net/can/mttcan/mttcan_hw.c
+index 8b997cc02..7ca447bda 100644
+--- a/drivers/net/can/mttcan/mttcan_hw.c
++++ b/drivers/net/can/mttcan/mttcan_hw.c
+@@ -71,15 +71,6 @@ int ttcan_set_init(struct ttcan_controller *ttcan)
+ 	return 0;
+ }
+ 
+-void ttcan_bus_off_seq(struct ttcan_controller *ttcan)
+-{
+-	/* We need to wait for 129 bus idle sequence (129*11 bits)
+-	 * according to CAN SPEC. Considering minimal bitrate (125 kbps),
+-	 * we need to wait for maximum of 12 msec
+-	 */
+-	mdelay(12);
+-}
+-
+ int ttcan_reset_init(struct ttcan_controller *ttcan)
+ {
+ 	u32 cccr_reg;
+-- 
+2.43.0
+

@@ -1,7 +1,7 @@
 From f654f777e7aea1ba4b418c89c85d4c4af393030f Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Tue, 1 Dec 2026 19:47:11 +0000
-Subject: [PATCH 9/9] can: mttcan: free echo skbs on bus-off restart
+Subject: [PATCH 09/17] can: mttcan: free echo skbs on bus-off restart
 
 When the controller goes bus-off the driver clears its Tx bookkeeping
 (tx_object = 0) and restarts the controller after restart-ms in
