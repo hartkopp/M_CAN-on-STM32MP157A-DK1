@@ -1,4 +1,4 @@
-From 94ba6886ad87c5705f06845702c081d3f67bcb7d Mon Sep 17 00:00:00 2001
+From cf907f1416c90dbfad4982cda6b3acd24c77f3e0 Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Wed, 2 Dec 2026 10:48:59 +0000
 Subject: [PATCH 23/23] can: mttcan: add a debugfs interface for the TT
@@ -76,7 +76,7 @@ index d806b40d7..7a33041e6 100644
 +
  #endif
 diff --git a/drivers/net/can/mttcan/mttcan_core.c b/drivers/net/can/mttcan/mttcan_core.c
-index 08342c080..c093d7927 100644
+index cfcf87f98..d9ed28c9f 100644
 --- a/drivers/net/can/mttcan/mttcan_core.c
 +++ b/drivers/net/can/mttcan/mttcan_core.c
 @@ -716,7 +716,7 @@ static void mttcan_handle_errors(struct net_device *dev, u32 ir, u32 psr)
@@ -88,7 +88,7 @@ index 08342c080..c093d7927 100644
  	"SBC", "SMC", "CSM", "SOG", "RTMI", "TTMI", "SWE", "GTW", "GTD",
  	"GTE", "TXU", "TXO", "SE1", "SE2", "ELC", "IWT", "WT", "AW", "CER",
  };
-@@ -1299,6 +1299,7 @@ static int mttcan_probe(struct platform_device *pdev)
+@@ -1304,6 +1304,7 @@ static int mttcan_probe(struct platform_device *pdev)
  	}
  
  	timer_setup(&priv->timer, mttcan_timer_cb, 0);
@@ -96,7 +96,7 @@ index 08342c080..c093d7927 100644
  
  	netdev_info(dev, "%s device registered (irq=%d, tt irq=%d)\n",
  		    KBUILD_MODNAME, dev->irq, priv->tt_irq);
-@@ -1321,6 +1322,7 @@ static int mttcan_remove(struct platform_device *pdev)
+@@ -1326,6 +1327,7 @@ static int mttcan_remove(struct platform_device *pdev)
  	struct net_device *dev = platform_get_drvdata(pdev);
  	struct mttcan_priv *priv = netdev_priv(dev);
  
@@ -104,7 +104,7 @@ index 08342c080..c093d7927 100644
  	timer_delete_sync(&priv->timer);
  	unregister_mttcan_dev(dev);
  	mttcan_unprepare_clock(priv);
-@@ -1409,7 +1411,25 @@ static struct platform_driver mttcan_plat_driver = {
+@@ -1414,7 +1416,25 @@ static struct platform_driver mttcan_plat_driver = {
  #endif
  };
  

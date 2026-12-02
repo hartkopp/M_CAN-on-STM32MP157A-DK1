@@ -1,4 +1,4 @@
-From e9f16e6eacf9a5d8468c54ff217ec78075c157b6 Mon Sep 17 00:00:00 2001
+From 6eb54e01e02849e0848f750946b94631c2aa6b33 Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Wed, 2 Dec 2026 10:46:00 +0000
 Subject: [PATCH 21/23] can: mttcan: define the message RAM layout and
@@ -39,11 +39,11 @@ follows in a separate patch.
 Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
 ---
  drivers/net/can/mttcan/mttcan.h      | 156 +++++-------
- drivers/net/can/mttcan/mttcan_core.c | 249 +++++++------------
+ drivers/net/can/mttcan/mttcan_core.c | 256 +++++++------------
  drivers/net/can/mttcan/mttcan_hw.c   | 150 +----------
  drivers/net/can/mttcan/mttcan_mram.c | 358 ++++++++++-----------------
  drivers/net/can/mttcan/mttcan_tt.c   | 245 ++++++------------
- 5 files changed, 352 insertions(+), 806 deletions(-)
+ 5 files changed, 358 insertions(+), 807 deletions(-)
 
 diff --git a/drivers/net/can/mttcan/mttcan.h b/drivers/net/can/mttcan/mttcan.h
 index abc629152..d806b40d7 100644
@@ -315,7 +315,7 @@ index abc629152..d806b40d7 100644
 -u64 ttcan_read_ts_cntr(struct cyclecounter *ccnt);
  #endif
 diff --git a/drivers/net/can/mttcan/mttcan_core.c b/drivers/net/can/mttcan/mttcan_core.c
-index cc19cced1..08342c080 100644
+index cc19cced1..cfcf87f98 100644
 --- a/drivers/net/can/mttcan/mttcan_core.c
 +++ b/drivers/net/can/mttcan/mttcan_core.c
 @@ -9,135 +9,59 @@
@@ -505,7 +505,17 @@ index cc19cced1..08342c080 100644
  		}
  
  		txefs = ttcan_read32(priv, ADR_MTTCAN_TXEFS);
-@@ -606,7 +545,7 @@ static void mttcan_controller_config(struct net_device *dev)
+@@ -566,7 +505,8 @@ static int mttcan_get_berr_counter(const struct net_device *dev,
+ 	return 0;
+ }
+ 
+-static int mttcan_do_set_bittiming(struct net_device *dev)
++/* write the bit timing (called at start with CCCR.CCE set) */
++static int mttcan_set_bittiming(struct net_device *dev)
+ {
+ 	int err = 0;
+ 	struct mttcan_priv *priv = netdev_priv(dev);
+@@ -606,7 +546,7 @@ static void mttcan_controller_config(struct net_device *dev)
  	netdev_dbg(dev, "ctrlmode 0x%x\n", priv->can.ctrlmode);
  	/* enable automatic retransmission */
  	if ((priv->can.ctrlmode & CAN_CTRLMODE_ONE_SHOT) ||
@@ -514,7 +524,16 @@ index cc19cced1..08342c080 100644
  		ttcan_disable_auto_retransmission(priv, true);
  	else
  		ttcan_disable_auto_retransmission(priv, false);
-@@ -669,16 +608,26 @@ static void mttcan_start(struct net_device *dev)
+@@ -630,7 +570,7 @@ static void mttcan_controller_config(struct net_device *dev)
+ 		ttcan_set_normal_mode(priv);
+ 
+ 	/* set bit timing and start controller */
+-	mttcan_do_set_bittiming(dev);
++	mttcan_set_bittiming(dev);
+ }
+ 
+ /* Adjust the timer by resetting the timecounter structure periodically */
+@@ -669,16 +609,26 @@ static void mttcan_start(struct net_device *dev)
  		priv->can.state = mttcan_psr_to_state(psr);
  
  	mttcan_controller_config(dev);
@@ -546,6 +565,14 @@ index cc19cced1..08342c080 100644
  
  	ttcan_set_intrpts(priv, 1);
  }
+@@ -723,7 +673,6 @@ static struct net_device *alloc_mttcan_dev(void)
+ 	priv->dev = dev;
+ 	priv->can.bittiming_const = &mttcan_normal_bittiming_const;
+ 	priv->can.fd.data_bittiming_const = &mttcan_data_bittiming_const;
+-	priv->can.do_set_bittiming = mttcan_do_set_bittiming;
+ 	priv->can.do_set_mode = mttcan_set_mode;
+ 	priv->can.do_get_berr_counter = mttcan_get_berr_counter;
+ 	priv->can.ctrlmode_supported = CAN_CTRLMODE_LOOPBACK |
 @@ -785,8 +734,8 @@ static void mttcan_handle_tt_irq(struct net_device *dev, u32 ttir)
  	for_each_set_bit(bit, &bits, MTTCAN_TTIR_NUM)
  		priv->tt_irq_count[bit]++;
@@ -659,17 +686,20 @@ index cc19cced1..08342c080 100644
  
  	platform_set_drvdata(pdev, dev);
  	SET_NETDEV_DEV(dev, &pdev->dev);
-@@ -1355,27 +1288,23 @@ static int mttcan_probe(struct platform_device *pdev)
+@@ -1355,7 +1288,11 @@ static int mttcan_probe(struct platform_device *pdev)
  	if (ret)
  		goto exit_free_device;
  
 -	ret = mttcan_hw_init(priv);
--	if (ret)
--		goto exit_unprepare_clock;
 +	mttcan_init_config(priv);
 +	ttcan_print_version(priv);
++
++	/* keep the controller in configuration mode until the start */
++	ret = ttcan_set_config_change_enable(priv);
+ 	if (ret)
+ 		goto exit_unprepare_clock;
  
- 	ret = register_mttcan_dev(dev);
+@@ -1363,19 +1300,16 @@ static int mttcan_probe(struct platform_device *pdev)
  	if (ret) {
  		dev_err(&pdev->dev, "registering %s failed (err=%d)\n",
  			KBUILD_MODNAME, ret);
@@ -692,7 +722,7 @@ index cc19cced1..08342c080 100644
  exit_unprepare_clock:
  	mttcan_unprepare_clock(priv);
  exit_free_device:
-@@ -1450,10 +1379,6 @@ static int mttcan_resume(struct platform_device *pdev)
+@@ -1450,10 +1384,6 @@ static int mttcan_resume(struct platform_device *pdev)
  		mod_timer(&priv->timer,
  			jiffies + (msecs_to_jiffies(MTTCAN_HWTS_ROLLOVER)));
  
