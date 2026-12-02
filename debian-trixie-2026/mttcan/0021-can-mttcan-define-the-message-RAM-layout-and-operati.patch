@@ -1,4 +1,4 @@
-From 6eb54e01e02849e0848f750946b94631c2aa6b33 Mon Sep 17 00:00:00 2001
+From 14000b4fbbeecb6e0f60ca622c9995c762d29b48 Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Wed, 2 Dec 2026 10:46:00 +0000
 Subject: [PATCH 21/25] can: mttcan: define the message RAM layout and
@@ -39,11 +39,11 @@ follows in a separate patch.
 Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
 ---
  drivers/net/can/mttcan/mttcan.h      | 156 +++++-------
- drivers/net/can/mttcan/mttcan_core.c | 256 +++++++------------
+ drivers/net/can/mttcan/mttcan_core.c | 266 ++++++++------------
  drivers/net/can/mttcan/mttcan_hw.c   | 150 +----------
  drivers/net/can/mttcan/mttcan_mram.c | 358 ++++++++++-----------------
  drivers/net/can/mttcan/mttcan_tt.c   | 245 ++++++------------
- 5 files changed, 358 insertions(+), 807 deletions(-)
+ 5 files changed, 365 insertions(+), 810 deletions(-)
 
 diff --git a/drivers/net/can/mttcan/mttcan.h b/drivers/net/can/mttcan/mttcan.h
 index abc629152..d806b40d7 100644
@@ -315,7 +315,7 @@ index abc629152..d806b40d7 100644
 -u64 ttcan_read_ts_cntr(struct cyclecounter *ccnt);
  #endif
 diff --git a/drivers/net/can/mttcan/mttcan_core.c b/drivers/net/can/mttcan/mttcan_core.c
-index cc19cced1..cfcf87f98 100644
+index cc19cced1..d2db56e72 100644
 --- a/drivers/net/can/mttcan/mttcan_core.c
 +++ b/drivers/net/can/mttcan/mttcan_core.c
 @@ -9,135 +9,59 @@
@@ -414,13 +414,13 @@ index cc19cced1..cfcf87f98 100644
  	spin_lock_init(&priv->tx_lock);
 -
 -	return err;
--}
--
+ }
+ 
 -static inline void mttcan_hw_deinit(struct mttcan_priv *priv)
 -{
 -	ttcan_set_init(priv);
- }
- 
+-}
+-
 -static int mttcan_hw_reinit(struct mttcan_priv *priv)
 +/* Write the message RAM layout and the configuration of the current
 + * operating mode to the controller. CCCR.CCE has to be set.
@@ -573,7 +573,7 @@ index cc19cced1..cfcf87f98 100644
  	priv->can.do_set_mode = mttcan_set_mode;
  	priv->can.do_get_berr_counter = mttcan_get_berr_counter;
  	priv->can.ctrlmode_supported = CAN_CTRLMODE_LOOPBACK |
-@@ -785,8 +734,8 @@ static void mttcan_handle_tt_irq(struct net_device *dev, u32 ttir)
+@@ -785,16 +734,20 @@ static void mttcan_handle_tt_irq(struct net_device *dev, u32 ttir)
  	for_each_set_bit(bit, &bits, MTTCAN_TTIR_NUM)
  		priv->tt_irq_count[bit]++;
  
@@ -583,17 +583,24 @@ index cc19cced1..cfcf87f98 100644
 +	if (priv->tt_stop && ++priv->tt_intrs >= priv->tt_stop)
  		ttcan_set_config_change_enable(priv);
  
- 	if (err && net_ratelimit()) {
-@@ -794,7 +743,7 @@ static void mttcan_handle_tt_irq(struct net_device *dev, u32 ttir)
+-	if (err && net_ratelimit()) {
++	/* debug level only: a message per TT error from the interrupt
++	 * handler delays the system by milliseconds with a serial console,
++	 * the TT errors are counted in the debugfs file ttir_count
++	 */
++	if (err) {
+ 		bits = err;
  		for_each_set_bit(bit, &bits, MTTCAN_TTIR_NUM)
- 			netdev_warn(dev, "TT error %s, TTOST 0x%08x\n",
- 				    mttcan_ttir_names[bit],
+-			netdev_warn(dev, "TT error %s, TTOST 0x%08x\n",
+-				    mttcan_ttir_names[bit],
 -				    ttcan_get_ttost(priv));
-+				    ttcan_read32(priv, ADR_MTTCAN_TTOST));
++			netdev_dbg(dev, "TT error %s, TTOST 0x%08x\n",
++				   mttcan_ttir_names[bit],
++				   ttcan_read32(priv, ADR_MTTCAN_TTOST));
  	}
  }
  
-@@ -926,6 +875,9 @@ static int mttcan_open(struct net_device *dev)
+@@ -926,6 +879,9 @@ static int mttcan_open(struct net_device *dev)
  		goto exit_open_fail;
  	}
  
@@ -603,7 +610,7 @@ index cc19cced1..cfcf87f98 100644
  	err = request_irq(dev->irq, mttcan_isr, 0, dev->name, dev);
  	if (err < 0) {
  		netdev_err(dev, "failed to request interrupt\n");
-@@ -991,17 +943,25 @@ static netdev_tx_t mttcan_start_xmit(struct sk_buff *skb,
+@@ -991,17 +947,25 @@ static netdev_tx_t mttcan_start_xmit(struct sk_buff *skb,
  	if (can_dropped_invalid_skb(dev, skb))
  		return NETDEV_TX_OK;
  
@@ -635,7 +642,7 @@ index cc19cced1..cfcf87f98 100644
  
  	if (msg_no < 0) {
  		netif_stop_queue(dev);
-@@ -1009,10 +969,7 @@ static netdev_tx_t mttcan_start_xmit(struct sk_buff *skb,
+@@ -1009,10 +973,7 @@ static netdev_tx_t mttcan_start_xmit(struct sk_buff *skb,
  		return NETDEV_TX_BUSY;
  	}
  	can_put_echo_skb(skb, dev, msg_no, 0);
@@ -647,7 +654,7 @@ index cc19cced1..cfcf87f98 100644
  
  	/* State management for Tx complete/cancel processing */
  	if (test_and_set_bit(msg_no, &priv->tx_object) &&
-@@ -1315,37 +1272,13 @@ static int mttcan_probe(struct platform_device *pdev)
+@@ -1315,37 +1276,13 @@ static int mttcan_probe(struct platform_device *pdev)
  	if (ret)
  		goto exit_free_can;
  
@@ -686,7 +693,7 @@ index cc19cced1..cfcf87f98 100644
  
  	platform_set_drvdata(pdev, dev);
  	SET_NETDEV_DEV(dev, &pdev->dev);
-@@ -1355,7 +1288,11 @@ static int mttcan_probe(struct platform_device *pdev)
+@@ -1355,7 +1292,11 @@ static int mttcan_probe(struct platform_device *pdev)
  	if (ret)
  		goto exit_free_device;
  
@@ -699,7 +706,7 @@ index cc19cced1..cfcf87f98 100644
  	if (ret)
  		goto exit_unprepare_clock;
  
-@@ -1363,19 +1300,16 @@ static int mttcan_probe(struct platform_device *pdev)
+@@ -1363,19 +1304,16 @@ static int mttcan_probe(struct platform_device *pdev)
  	if (ret) {
  		dev_err(&pdev->dev, "registering %s failed (err=%d)\n",
  			KBUILD_MODNAME, ret);
@@ -722,7 +729,7 @@ index cc19cced1..cfcf87f98 100644
  exit_unprepare_clock:
  	mttcan_unprepare_clock(priv);
  exit_free_device:
-@@ -1450,10 +1384,6 @@ static int mttcan_resume(struct platform_device *pdev)
+@@ -1450,10 +1388,6 @@ static int mttcan_resume(struct platform_device *pdev)
  		mod_timer(&priv->timer,
  			jiffies + (msecs_to_jiffies(MTTCAN_HWTS_ROLLOVER)));
  

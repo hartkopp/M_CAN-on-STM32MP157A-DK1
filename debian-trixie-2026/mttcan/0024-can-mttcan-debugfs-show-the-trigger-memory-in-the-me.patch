@@ -1,4 +1,4 @@
-From b28973075955d17062ed5a59b7530c3f5a85286e Mon Sep 17 00:00:00 2001
+From c0ebf48be0531b27134626d38df3ee2db537c5fc Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Wed, 2 Dec 2026 15:46:45 +0000
 Subject: [PATCH 24/25] can: mttcan: debugfs: show the trigger memory in the

@@ -1,4 +1,4 @@
-From d5540c2ff4541437b2cc3230c6b0db2ae5249820 Mon Sep 17 00:00:00 2001
+From 5ac5830ff5cd5cda111d648fa1d8157a750c7999 Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Wed, 2 Dec 2026 17:39:15 +0000
 Subject: [PATCH 25/25] can: bcm: avoid the drift of the cyclic transmission
