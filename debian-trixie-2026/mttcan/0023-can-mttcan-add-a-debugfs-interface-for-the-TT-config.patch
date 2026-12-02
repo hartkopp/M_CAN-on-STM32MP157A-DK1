@@ -1,0 +1,1026 @@
+From 7f1d64f019fa8c3437a6682c1b5f7323e4d8f58d Mon Sep 17 00:00:00 2001
+From: Oliver Hartkopp <socketcan@hartkopp.net>
+Date: Wed, 2 Dec 2026 10:48:59 +0000
+Subject: [PATCH 23/23] can: mttcan: add a debugfs interface for the TT
+ configuration
+
+Add an experimental configuration and diagnosis interface in
+/sys/kernel/debug/mttcan/<device>/. debugfs is explicitly not an ABI and
+suits the experiments with the time-triggered functions, where the
+interface will change while we learn how the hardware behaves.
+
+- mode: operating mode (event, level0, level1, level2)
+- regs: all registers except TTOST (reading TTOST serves the
+  application watchdog)
+- status: decoded TT status (TTOST, TTCTC, TTLGT, TURNA, TTCPT, TTCSM)
+  and the Tx buffer state
+- ttir_count: counters per TT interrupt source, tt_stop
+- cfg/: configuration registers GFC, XIDAM, TTRMC, TTOCF, TTMLM, TURCF,
+  TTIE and the STM32MP15 FDCAN_TTTS register
+- reg/: runtime registers TTOCN, TTGTP, TTTMK (direct access)
+- filter/std/NN, filter/xtd/NN, trigger/NN: filter and trigger memory
+  elements
+- txbuf/NN: dedicated Tx buffers, frames in cansend notation, with the
+  update procedure of the M_TTCAN manual (cancel a pending request
+  before writing the buffer)
+
+Registers and elements are read and written as key=value fields, a
+complete value can be written with raw=. The configuration (mode, cfg/,
+filters, trigger memory) can only be changed while the interface is down
+and is written to the controller when the interface is started.
+
+Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
+---
+ drivers/net/can/mttcan/Makefile         |   2 +-
+ drivers/net/can/mttcan/mttcan.h         |   9 +
+ drivers/net/can/mttcan/mttcan_core.c    |  24 +-
+ drivers/net/can/mttcan/mttcan_debugfs.c | 872 ++++++++++++++++++++++++
+ drivers/net/can/mttcan/mttcan_tt.c      |   1 -
+ 5 files changed, 904 insertions(+), 4 deletions(-)
+ create mode 100644 drivers/net/can/mttcan/mttcan_debugfs.c
+
+diff --git a/drivers/net/can/mttcan/Makefile b/drivers/net/can/mttcan/Makefile
+index 508010ba5..03f2e429d 100644
+--- a/drivers/net/can/mttcan/Makefile
++++ b/drivers/net/can/mttcan/Makefile
+@@ -3,5 +3,5 @@
+ 
+ obj-$(CONFIG_CAN_MTTCAN) += mttcan.o
+ 
+-mttcan-y := mttcan_core.o mttcan_hw.o mttcan_intr.o mttcan_mram.o \
++mttcan-y := mttcan_core.o mttcan_debugfs.o mttcan_hw.o mttcan_intr.o mttcan_mram.o \
+ 	    mttcan_tt.o
+diff --git a/drivers/net/can/mttcan/mttcan.h b/drivers/net/can/mttcan/mttcan.h
+index d806b40d7..7a33041e6 100644
+--- a/drivers/net/can/mttcan/mttcan.h
++++ b/drivers/net/can/mttcan/mttcan.h
+@@ -331,6 +331,8 @@ struct mttcan_priv {
+ 	u32 txbuf_count[MTTCAN_NUM_TXBUF];	/* Tx events per Tx buffer */
+ 	u16 txbuf_ts[MTTCAN_NUM_TXBUF];		/* last Tx timestamp */
+ 
++	struct dentry *debugfs;
++
+ 	/* controller state (former NVIDIA HAL ttcan_controller) */
+ 	struct ttcan_element_size e_size;
+ 	struct ttcan_bittiming_fd bt_config;
+@@ -515,4 +517,11 @@ void mttcan_read_tx_buffer(struct mttcan_priv *priv, unsigned int idx,
+ void mttcan_tt_config(struct mttcan_priv *priv);
+ void mttcan_event_config(struct mttcan_priv *priv);
+ 
++extern const char * const mttcan_ttir_names[MTTCAN_TTIR_NUM];
++
++void mttcan_debugfs_init(struct mttcan_priv *priv);
++void mttcan_debugfs_exit(struct mttcan_priv *priv);
++void mttcan_debugfs_root_init(void);
++void mttcan_debugfs_root_exit(void);
++
+ #endif
+diff --git a/drivers/net/can/mttcan/mttcan_core.c b/drivers/net/can/mttcan/mttcan_core.c
+index bc216a5bb..3777cbad5 100644
+--- a/drivers/net/can/mttcan/mttcan_core.c
++++ b/drivers/net/can/mttcan/mttcan_core.c
+@@ -716,7 +716,7 @@ static void mttcan_handle_errors(struct net_device *dev, u32 ir, u32 psr)
+ 		netdev_warn(dev, "mram Bit error detected and uncorrected\n");
+ }
+ 
+-static const char * const mttcan_ttir_names[MTTCAN_TTIR_NUM] = {
++const char * const mttcan_ttir_names[MTTCAN_TTIR_NUM] = {
+ 	"SBC", "SMC", "CSM", "SOG", "RTMI", "TTMI", "SWE", "GTW", "GTD",
+ 	"GTE", "TXU", "TXO", "SE1", "SE2", "ELC", "IWT", "WT", "AW", "CER",
+ };
+@@ -1299,6 +1299,7 @@ static int mttcan_probe(struct platform_device *pdev)
+ 	}
+ 
+ 	timer_setup(&priv->timer, mttcan_timer_cb, 0);
++	mttcan_debugfs_init(priv);
+ 
+ 	netdev_info(dev, "%s device registered (irq=%d, tt irq=%d)\n",
+ 		    KBUILD_MODNAME, dev->irq, priv->tt_irq);
+@@ -1321,6 +1322,7 @@ static int mttcan_remove(struct platform_device *pdev)
+ 	struct net_device *dev = platform_get_drvdata(pdev);
+ 	struct mttcan_priv *priv = netdev_priv(dev);
+ 
++	mttcan_debugfs_exit(priv);
+ 	timer_delete_sync(&priv->timer);
+ 	unregister_mttcan_dev(dev);
+ 	mttcan_unprepare_clock(priv);
+@@ -1409,7 +1411,25 @@ static struct platform_driver mttcan_plat_driver = {
+ #endif
+ };
+ 
+-module_platform_driver(mttcan_plat_driver);
++static int __init mttcan_init(void)
++{
++	int err;
++
++	mttcan_debugfs_root_init();
++	err = platform_driver_register(&mttcan_plat_driver);
++	if (err)
++		mttcan_debugfs_root_exit();
++
++	return err;
++}
++module_init(mttcan_init);
++
++static void __exit mttcan_exit(void)
++{
++	platform_driver_unregister(&mttcan_plat_driver);
++	mttcan_debugfs_root_exit();
++}
++module_exit(mttcan_exit);
+ MODULE_AUTHOR("Manoj Chourasia <mchourasia@nvidia.com>");
+ MODULE_LICENSE("GPL v2");
+ MODULE_DESCRIPTION("Platform CAN bus driver for Bosch M_TTCAN controller");
+diff --git a/drivers/net/can/mttcan/mttcan_debugfs.c b/drivers/net/can/mttcan/mttcan_debugfs.c
+new file mode 100644
+index 000000000..39fca0cde
+--- /dev/null
++++ b/drivers/net/can/mttcan/mttcan_debugfs.c
+@@ -0,0 +1,872 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/* debugfs interface of the mttcan driver
++ *
++ * Experimental configuration and diagnosis interface for the M_TTCAN
++ * time-triggered functions. debugfs is not an ABI, the interface may
++ * change at any time.
++ */
++
++#include <linux/debugfs.h>
++#include <linux/iopoll.h>
++#include <linux/rtnetlink.h>
++#include <linux/seq_file.h>
++#include <linux/string.h>
++#include <linux/uaccess.h>
++
++#include "mttcan.h"
++
++#define MTTCAN_DFS_MAX_INPUT	256
++
++struct mttcan_field {
++	const char *name;
++	u8 word;
++	u8 shift;
++	u8 width;
++	const char * const *names;
++	u8 nnames;
++};
++
++#define FLD(_n, _s, _w) \
++	{ .name = _n, .shift = _s, .width = _w }
++#define FLD1(_n, _s, _w) \
++	{ .name = _n, .word = 1, .shift = _s, .width = _w }
++#define FLDN(_n, _s, _w, _names) \
++	{ .name = _n, .shift = _s, .width = _w, .names = _names, \
++	  .nnames = ARRAY_SIZE(_names) }
++
++struct mttcan_desc {
++	const char *name;
++	u16 offset;
++	u8 words;
++	u8 nfields;
++	const struct mttcan_field *fields;
++};
++
++#define DESC(_n, _o, _w, _f) \
++	{ .name = _n, .offset = _o, .words = _w, .fields = _f, \
++	  .nfields = ARRAY_SIZE(_f) }
++
++static const char * const mttcan_mode_names[] = {
++	[MTTCAN_MODE_EVENT] = "event",
++	[MTTCAN_MODE_LEVEL1] = "level1",
++	[MTTCAN_MODE_LEVEL2] = "level2",
++	[MTTCAN_MODE_LEVEL0] = "level0",
++};
++
++static const char * const mttcan_trig_type_names[] = {
++	"tx_ref", "tx_ref_gap", "tx_single", "tx_continuous",
++	"tx_arbitration", "tx_merged", "watch", "watch_gap", "rx",
++	"time_base", "end_of_list",
++};
++
++static const char * const mttcan_el_names[] = { "S0", "S1", "S2", "S3" };
++
++static const char * const mttcan_ms_names[] = {
++	"master_off", "slave", "backup_master", "current_master",
++};
++static const char * const mttcan_sys_names[] = {
++	"out_of_sync", "synchronizing", "in_gap", "in_schedule",
++};
++
++/* configuration registers (written to the controller at start) */
++static const struct mttcan_field mttcan_gfc_fields[] = {
++	FLD("anfs", 4, 2), FLD("anfe", 2, 2), FLD("rrfs", 1, 1),
++	FLD("rrfe", 0, 1),
++};
++
++static const struct mttcan_field mttcan_xidam_fields[] = {
++	FLD("eidm", 0, 29),
++};
++
++static const struct mttcan_field mttcan_ttrmc_fields[] = {
++	FLD("rmps", 31, 1), FLD("xtd", 30, 1), FLD("rid", 0, 29),
++	FLD("sid", 18, 11),	/* standard identifier (rid bits 28:18) */
++};
++
++/* TTOCF.OM is defined by the operating mode (file 'mode') */
++static const struct mttcan_field mttcan_ttocf_fields[] = {
++	FLD("gen", 3, 1), FLD("tm", 4, 1), FLD("ldsdl", 5, 3),
++	FLD("irto", 8, 7), FLD("eecs", 15, 1), FLD("awl", 16, 8),
++	FLD("egtf", 24, 1), FLD("ecc", 25, 1), FLD("evtp", 26, 1),
++};
++
++static const struct mttcan_field mttcan_ttmlm_fields[] = {
++	FLD("ccm", 0, 6), FLD("css", 6, 2), FLD("txew", 8, 4),
++	FLD("entt", 16, 12),
++};
++
++/* TURCF.ELT is set by the driver, dc=0: calculated from the bitrate */
++static const struct mttcan_field mttcan_turcf_fields[] = {
++	FLD("ncl", 0, 16), FLD("dc", 16, 14),
++};
++
++static const struct mttcan_field mttcan_ttie_fields[] = {
++	FLD("sbc", 0, 1), FLD("smc", 1, 1), FLD("csm", 2, 1),
++	FLD("sog", 3, 1), FLD("rtmi", 4, 1), FLD("ttmi", 5, 1),
++	FLD("swe", 6, 1), FLD("gtw", 7, 1), FLD("gtd", 8, 1),
++	FLD("gte", 9, 1), FLD("txu", 10, 1), FLD("txo", 11, 1),
++	FLD("se1", 12, 1), FLD("se2", 13, 1), FLD("elc", 14, 1),
++	FLD("iwt", 15, 1), FLD("wt", 16, 1), FLD("aw", 17, 1),
++	FLD("cer", 18, 1),
++};
++
++static const struct mttcan_field mttcan_ttts_fields[] = {
++	FLD("swtdel", 0, 2), FLD("evtsel", 4, 2),
++};
++
++static const struct mttcan_desc mttcan_cfg_desc[MTTCAN_CFG_NUM] = {
++	[MTTCAN_CFG_GFC] = DESC("GFC", ADR_MTTCAN_GFC, 1, mttcan_gfc_fields),
++	[MTTCAN_CFG_XIDAM] = DESC("XIDAM", ADR_MTTCAN_XIDAM, 1,
++				  mttcan_xidam_fields),
++	[MTTCAN_CFG_TTRMC] = DESC("TTRMC", ADR_MTTCAN_TTRMC, 1,
++				  mttcan_ttrmc_fields),
++	[MTTCAN_CFG_TTOCF] = DESC("TTOCF", ADR_MTTCAN_TTOCF, 1,
++				  mttcan_ttocf_fields),
++	[MTTCAN_CFG_TTMLM] = DESC("TTMLM", ADR_MTTCAN_TTMLM, 1,
++				  mttcan_ttmlm_fields),
++	[MTTCAN_CFG_TURCF] = DESC("TURCF", ADR_MTTCAN_TURCF, 1,
++				  mttcan_turcf_fields),
++	[MTTCAN_CFG_TTIE] = DESC("TTIE", ADR_MTTCAN_TTIE, 1,
++				 mttcan_ttie_fields),
++	[MTTCAN_CFG_TTTS] = DESC("TTTS", ADR_MTTCAN_TTTS, 1,
++				 mttcan_ttts_fields),
++};
++
++/* runtime registers (direct access) */
++static const struct mttcan_field mttcan_ttocn_fields[] = {
++	FLD("sgt", 0, 1), FLD("ecs", 1, 1), FLD("swp", 2, 1),
++	FLD("sws", 3, 2), FLD("rtie", 5, 1), FLD("tmc", 6, 2),
++	FLD("ttie", 8, 1), FLD("gcs", 9, 1), FLD("fgp", 10, 1),
++	FLD("tmg", 11, 1), FLD("nig", 12, 1), FLD("escn", 13, 1),
++	FLD("lckc", 15, 1),
++};
++
++static const struct mttcan_field mttcan_ttgtp_fields[] = {
++	FLD("tp", 0, 16), FLD("ctp", 16, 16),
++};
++
++static const struct mttcan_field mttcan_tttmk_fields[] = {
++	FLD("tm", 0, 16), FLD("ticc", 16, 7), FLD("lckm", 31, 1),
++};
++
++static const struct mttcan_desc mttcan_reg_desc[] = {
++	DESC("TTOCN", ADR_MTTCAN_TTOCN, 1, mttcan_ttocn_fields),
++	DESC("TTGTP", ADR_MTTCAN_TTGTP, 1, mttcan_ttgtp_fields),
++	DESC("TTTMK", ADR_MTTCAN_TTTMK, 1, mttcan_tttmk_fields),
++};
++
++/* status registers (read only) */
++static const struct mttcan_field mttcan_ttost_fields[] = {
++	FLDN("el", 0, 2, mttcan_el_names), FLDN("ms", 2, 2, mttcan_ms_names),
++	FLDN("sys", 4, 2, mttcan_sys_names), FLD("qgtp", 6, 1),
++	FLD("qcs", 7, 1), FLD("rto", 8, 8), FLD("wgtd", 22, 1),
++	FLD("gfi", 23, 1), FLD("tmp", 24, 3), FLD("gsi", 27, 1),
++	FLD("wfe", 28, 1), FLD("awe", 29, 1), FLD("wecs", 30, 1),
++	FLD("spl", 31, 1),
++};
++
++static const struct mttcan_field mttcan_ttctc_fields[] = {
++	FLD("cc", 16, 6), FLD("ct", 0, 16),
++};
++
++static const struct mttcan_field mttcan_ttlgt_fields[] = {
++	FLD("gt", 16, 16), FLD("lt", 0, 16),
++};
++
++static const struct mttcan_field mttcan_turna_fields[] = {
++	FLD("nav", 0, 18),
++};
++
++static const struct mttcan_field mttcan_ttcpt_fields[] = {
++	FLD("ccv", 0, 6), FLD("swv", 16, 16),
++};
++
++static const struct mttcan_field mttcan_ttcsm_fields[] = {
++	FLD("csm", 0, 16),
++};
++
++/* reading TTOST serves the application watchdog */
++static const struct mttcan_desc mttcan_status_desc[] = {
++	DESC("TTOST", ADR_MTTCAN_TTOST, 1, mttcan_ttost_fields),
++	DESC("TTCTC", ADR_MTTCAN_TTCTC, 1, mttcan_ttctc_fields),
++	DESC("TTLGT", ADR_MTTCAN_TTLGT, 1, mttcan_ttlgt_fields),
++	DESC("TURNA", ADR_MTTCAN_TURNA, 1, mttcan_turna_fields),
++	DESC("TTCPT", ADR_MTTCAN_TTCPT, 1, mttcan_ttcpt_fields),
++	DESC("TTCSM", ADR_MTTCAN_TTCSM, 1, mttcan_ttcsm_fields),
++};
++
++/* message RAM elements */
++static const struct mttcan_field mttcan_sidf_fields[] = {
++	FLD("sft", 30, 2), FLD("sfec", 27, 3), FLD("sfid1", 16, 11),
++	FLD("sfid2", 0, 11),
++};
++
++static const struct mttcan_field mttcan_xidf_fields[] = {
++	FLD1("eft", 30, 2), FLD("efec", 29, 3), FLD("efid1", 0, 29),
++	FLD1("efid2", 0, 29),
++};
++
++static const struct mttcan_field mttcan_trig_fields[] = {
++	FLD("tm", 16, 16), FLD("cc", 8, 7), FLD("asc", 6, 2),
++	FLD("tmin", 5, 1), FLD("tmex", 4, 1),
++	FLDN("type", 0, 4, mttcan_trig_type_names),
++	FLD1("ftype", 23, 1), FLD1("mnr", 16, 7), FLD1("msc", 0, 3),
++};
++
++static const struct mttcan_desc mttcan_sidf_desc =
++	DESC("SIDF", 0, 1, mttcan_sidf_fields);
++static const struct mttcan_desc mttcan_xidf_desc =
++	DESC("XIDF", 0, 2, mttcan_xidf_fields);
++static const struct mttcan_desc mttcan_trig_desc =
++	DESC("TRIG", 0, 2, mttcan_trig_fields);
++
++#define MTTCAN_REG32(_n) { .name = #_n, .offset = ADR_MTTCAN_##_n }
++
++/* all registers except TTOST (reading TTOST serves the application
++ * watchdog)
++ */
++static const struct debugfs_reg32 mttcan_regs[] = {
++	MTTCAN_REG32(CREL), MTTCAN_REG32(ENDN), MTTCAN_REG32(DBTP),
++	MTTCAN_REG32(TEST), MTTCAN_REG32(RWD), MTTCAN_REG32(CCCR),
++	MTTCAN_REG32(NBTP), MTTCAN_REG32(TSCC), MTTCAN_REG32(TSCV),
++	MTTCAN_REG32(TOCC), MTTCAN_REG32(TOCV), MTTCAN_REG32(ECR),
++	MTTCAN_REG32(PSR), MTTCAN_REG32(TDCR), MTTCAN_REG32(IR),
++	MTTCAN_REG32(IE), MTTCAN_REG32(ILS), MTTCAN_REG32(ILE),
++	MTTCAN_REG32(GFC), MTTCAN_REG32(SIDFC), MTTCAN_REG32(XIDFC),
++	MTTCAN_REG32(XIDAM), MTTCAN_REG32(HPMS), MTTCAN_REG32(NDAT1),
++	MTTCAN_REG32(NDAT2), MTTCAN_REG32(RXF0C), MTTCAN_REG32(RXF0S),
++	MTTCAN_REG32(RXF0A), MTTCAN_REG32(RXBC), MTTCAN_REG32(RXF1C),
++	MTTCAN_REG32(RXF1S), MTTCAN_REG32(RXF1A), MTTCAN_REG32(RXESC),
++	MTTCAN_REG32(TXBC), MTTCAN_REG32(TXFQS), MTTCAN_REG32(TXESC),
++	MTTCAN_REG32(TXBRP), MTTCAN_REG32(TXBAR), MTTCAN_REG32(TXBCR),
++	MTTCAN_REG32(TXBTO), MTTCAN_REG32(TXBCF), MTTCAN_REG32(TXBTIE),
++	MTTCAN_REG32(TXBCIE), MTTCAN_REG32(TXEFC), MTTCAN_REG32(TXEFS),
++	MTTCAN_REG32(TXEFA), MTTCAN_REG32(TTTMC), MTTCAN_REG32(TTRMC),
++	MTTCAN_REG32(TTOCF), MTTCAN_REG32(TTMLM), MTTCAN_REG32(TURCF),
++	MTTCAN_REG32(TTOCN), MTTCAN_REG32(TTGTP), MTTCAN_REG32(TTTMK),
++	MTTCAN_REG32(TTIR), MTTCAN_REG32(TTIE), MTTCAN_REG32(TTILS),
++	MTTCAN_REG32(TURNA), MTTCAN_REG32(TTLGT), MTTCAN_REG32(TTCTC),
++	MTTCAN_REG32(TTCPT), MTTCAN_REG32(TTCSM), MTTCAN_REG32(TTTS),
++};
++
++enum mttcan_dfs_kind {
++	MTTCAN_DFS_MODE,
++	MTTCAN_DFS_STATUS,
++	MTTCAN_DFS_TTIR_COUNT,
++	MTTCAN_DFS_CFG,
++	MTTCAN_DFS_REG,
++	MTTCAN_DFS_SIDF,
++	MTTCAN_DFS_XIDF,
++	MTTCAN_DFS_TRIG,
++	MTTCAN_DFS_TXBUF,
++};
++
++struct mttcan_dfs_file {
++	struct mttcan_priv *priv;
++	const struct mttcan_desc *desc;
++	enum mttcan_dfs_kind kind;
++	unsigned int idx;
++};
++
++static struct dentry *mttcan_dfs_root;
++
++/* ---- field formatting and parsing ---- */
++
++static void mttcan_fields_show(struct seq_file *m, const struct mttcan_desc *d,
++			       const u32 *val)
++{
++	unsigned int i;
++
++	for (i = 0; i < d->nfields; i++) {
++		const struct mttcan_field *f = &d->fields[i];
++		u32 v = (val[f->word] >> f->shift) &
++			(f->width < 32 ? BIT(f->width) - 1 : ~0U);
++
++		if (f->names && v < f->nnames)
++			seq_printf(m, "%s=%s ", f->name, f->names[v]);
++		else if (f->width > 8)
++			seq_printf(m, "%s=0x%x ", f->name, v);
++		else
++			seq_printf(m, "%s=%u ", f->name, v);
++	}
++
++	if (d->words > 1)
++		seq_printf(m, "raw=0x%08x,0x%08x\n", val[0], val[1]);
++	else
++		seq_printf(m, "raw=0x%08x\n", val[0]);
++}
++
++static int mttcan_parse_u32(const char *s, u32 *v)
++{
++	if (s[0] == '0' && (s[1] == 'x' || s[1] == 'X'))
++		return kstrtou32(s + 2, 16, v);
++	return kstrtou32(s, 10, v);
++}
++
++/* parse "key=value ..." tokens, "raw=<w0>[,<w1>]" and "clear" */
++static int mttcan_fields_parse(char *buf, const struct mttcan_desc *d,
++			       u32 *val)
++{
++	u32 tmp[2] = { val[0], d->words > 1 ? val[1] : 0 };
++	char *tok, *arg;
++	unsigned int i;
++	int err;
++
++	while ((tok = strsep(&buf, " \t\n")) != NULL) {
++		const struct mttcan_field *f = NULL;
++		u32 v, mask;
++
++		if (!*tok)
++			continue;
++
++		if (!strcmp(tok, "clear")) {
++			tmp[0] = 0;
++			tmp[1] = 0;
++			continue;
++		}
++
++		arg = strchr(tok, '=');
++		if (!arg)
++			return -EINVAL;
++		*arg++ = '\0';
++
++		if (!strcmp(tok, "raw")) {
++			char *w1 = strchr(arg, ',');
++
++			if (w1) {
++				if (d->words < 2)
++					return -EINVAL;
++				*w1++ = '\0';
++				err = mttcan_parse_u32(w1, &tmp[1]);
++				if (err)
++					return err;
++			}
++			err = mttcan_parse_u32(arg, &tmp[0]);
++			if (err)
++				return err;
++			continue;
++		}
++
++		for (i = 0; i < d->nfields; i++) {
++			if (!strcmp(tok, d->fields[i].name)) {
++				f = &d->fields[i];
++				break;
++			}
++		}
++		if (!f)
++			return -EINVAL;
++
++		err = -EINVAL;
++		if (f->names) {
++			for (i = 0; i < f->nnames; i++) {
++				if (!strcmp(arg, f->names[i])) {
++					v = i;
++					err = 0;
++					break;
++				}
++			}
++		}
++		if (err) {
++			err = mttcan_parse_u32(arg, &v);
++			if (err)
++				return err;
++		}
++
++		if (f->width < 32 && (v >> f->width))
++			return -ERANGE;
++
++		mask = GENMASK(f->shift + f->width - 1, f->shift);
++		tmp[f->word] = (tmp[f->word] & ~mask) | (v << f->shift);
++	}
++
++	val[0] = tmp[0];
++	if (d->words > 1)
++		val[1] = tmp[1];
++
++	return 0;
++}
++
++/* ---- frames in cansend notation ---- */
++
++static void mttcan_frame_show(struct seq_file *m,
++			      const struct ttcanfd_frame *frame)
++{
++	unsigned int i;
++
++	if (frame->can_id & CAN_FMT)
++		seq_printf(m, "%08X#", frame->can_id & CAN_EXT_ID_MASK);
++	else
++		seq_printf(m, "%03X#", frame->can_id & CAN_STD_ID_MASK);
++
++	if (frame->flags & CAN_FD_FLAG) {
++		seq_printf(m, "#%X", frame->flags & (CAN_BRS_FLAG | CAN_ESI_FLAG));
++	} else if (frame->can_id & CAN_RTR) {
++		seq_printf(m, "R%u", frame->d_len);
++		return;
++	}
++
++	for (i = 0; i < frame->d_len; i++)
++		seq_printf(m, "%02X", frame->data[i]);
++}
++
++/* <id>#{data} <id>#R{len} <id>##<flags>{data} (as cansend) */
++static int mttcan_frame_parse(const char *s, struct ttcanfd_frame *frame)
++{
++	const char *hash = strchr(s, '#');
++	unsigned int maxlen = CAN_MAX_DLEN, len = 0;
++	char idbuf[9];
++	size_t idlen;
++	u32 id;
++	int hi, lo;
++
++	memset(frame, 0, sizeof(*frame));
++
++	if (!hash)
++		return -EINVAL;
++	idlen = hash - s;
++	if (idlen != 3 && idlen != 8)
++		return -EINVAL;
++	memcpy(idbuf, s, idlen);
++	idbuf[idlen] = '\0';
++	if (kstrtou32(idbuf, 16, &id))
++		return -EINVAL;
++
++	if (idlen == 8) {
++		if (id > CAN_EXT_ID_MASK)
++			return -EINVAL;
++		frame->can_id = id | CAN_FMT;
++	} else {
++		if (id > CAN_STD_ID_MASK)
++			return -EINVAL;
++		frame->can_id = id;
++	}
++
++	s = hash + 1;
++	if (*s == '#') {
++		/* CAN FD: one hex digit with the flags (BRS, ESI) */
++		s++;
++		hi = hex_to_bin(*s);
++		if (hi < 0 || (hi & ~(CAN_BRS_FLAG | CAN_ESI_FLAG)))
++			return -EINVAL;
++		frame->flags = CAN_FD_FLAG | hi;
++		maxlen = CANFD_MAX_DLEN;
++		s++;
++	} else if (*s == 'R' || *s == 'r') {
++		frame->can_id |= CAN_RTR;
++		s++;
++		if (*s) {
++			hi = hex_to_bin(*s);
++			if (hi < 0 || hi > CAN_MAX_DLEN || s[1])
++				return -EINVAL;
++			frame->d_len = hi;
++		}
++		return 0;
++	}
++
++	while (*s) {
++		if (*s == '.') {
++			s++;
++			continue;
++		}
++		hi = hex_to_bin(s[0]);
++		lo = hex_to_bin(s[1]);
++		if (hi < 0 || lo < 0 || len >= maxlen)
++			return -EINVAL;
++		frame->data[len++] = (hi << 4) | lo;
++		s += 2;
++	}
++
++	/* round up to a valid CAN FD length (padding with 0) */
++	if (frame->flags & CAN_FD_FLAG)
++		len = can_fd_dlc2len(can_fd_len2dlc(len));
++	frame->d_len = len;
++
++	return 0;
++}
++
++/* ---- Tx buffers ---- */
++
++static int mttcan_txbuf_cancel(struct mttcan_priv *priv, unsigned int idx)
++{
++	u32 val;
++
++	if (!(ttcan_read32(priv, ADR_MTTCAN_TXBRP) & BIT(idx)))
++		return 0;
++
++	ttcan_write32(priv, ADR_MTTCAN_TXBCR, BIT(idx));
++	return readl_poll_timeout(priv->base + ADR_MTTCAN_TXBCF, val,
++				  val & BIT(idx), 100, 100000);
++}
++
++/* Update procedure for Tx buffers (manual 4.7.3): a pending request is
++ * cancelled (TXBCR) and the cancellation is awaited (TXBCF) before the
++ * buffer is written. The content has to be written before the trigger
++ * that precedes the Tx_Trigger (the Tx handler reads the buffer there).
++ */
++static int mttcan_txbuf_write(struct mttcan_priv *priv, unsigned int idx,
++			      char *buf)
++{
++	bool running = netif_running(priv->dev);
++	struct ttcanfd_frame frame;
++	bool add = false, have_frame = false, cancel = false, clear = false;
++	char *tok;
++	int err;
++
++	while ((tok = strsep(&buf, " \t\n")) != NULL) {
++		if (!*tok)
++			continue;
++		if (!strcmp(tok, "add")) {
++			add = true;
++		} else if (!strcmp(tok, "cancel")) {
++			cancel = true;
++		} else if (!strcmp(tok, "clear")) {
++			clear = true;
++		} else {
++			err = mttcan_frame_parse(tok, &frame);
++			if (err)
++				return err;
++			have_frame = true;
++		}
++	}
++
++	if (have_frame + add + cancel + clear == 0)
++		return -EINVAL;
++	if ((cancel || clear) && (have_frame || add))
++		return -EINVAL;
++	if (add && !have_frame && !(priv->txbuf_valid & BIT(idx)))
++		return -EINVAL;
++	if (running && !mttcan_tt_mode(priv))
++		return -EOPNOTSUPP;
++
++	if (cancel || clear) {
++		priv->txbuf_add &= ~BIT(idx);
++		if (clear)
++			priv->txbuf_valid &= ~BIT(idx);
++		if (running)
++			return mttcan_txbuf_cancel(priv, idx);
++		return 0;
++	}
++
++	if (have_frame) {
++		if (running) {
++			err = mttcan_txbuf_cancel(priv, idx);
++			if (err)
++				return err;
++			ttcan_tx_ded_msg_write(priv, &frame, idx);
++		}
++		priv->txbuf[idx] = frame;
++		priv->txbuf_valid |= BIT(idx);
++	}
++
++	if (add) {
++		priv->txbuf_add |= BIT(idx);
++		if (running)
++			ttcan_write32(priv, ADR_MTTCAN_TXBAR, BIT(idx));
++	} else {
++		/* a new content without add request is not sent */
++		priv->txbuf_add &= ~BIT(idx);
++	}
++
++	return 0;
++}
++
++static void mttcan_txbuf_show(struct seq_file *m, struct mttcan_priv *priv,
++			      unsigned int idx)
++{
++	struct ttcanfd_frame frame;
++
++	if (priv->txbuf_valid & BIT(idx)) {
++		mttcan_frame_show(m, &priv->txbuf[idx]);
++		seq_printf(m, " add=%u\n", !!(priv->txbuf_add & BIT(idx)));
++	} else {
++		seq_puts(m, "-\n");
++	}
++
++	if (netif_running(priv->dev) && mttcan_tt_mode(priv)) {
++		mttcan_read_tx_buffer(priv, idx, &frame);
++		seq_puts(m, "ram: ");
++		mttcan_frame_show(m, &frame);
++		seq_printf(m, " txbrp=%u txbto=%u txbcf=%u\n",
++			   !!(ttcan_read32(priv, ADR_MTTCAN_TXBRP) & BIT(idx)),
++			   !!(ttcan_read32(priv, ADR_MTTCAN_TXBTO) & BIT(idx)),
++			   !!(ttcan_read32(priv, ADR_MTTCAN_TXBCF) & BIT(idx)));
++	}
++
++	seq_printf(m, "count=%u ts=0x%04x\n", priv->txbuf_count[idx],
++		   priv->txbuf_ts[idx]);
++}
++
++/* ---- status ---- */
++
++static void mttcan_status_show(struct seq_file *m, struct mttcan_priv *priv)
++{
++	u32 cccr = ttcan_read32(priv, ADR_MTTCAN_CCCR);
++	u32 val;
++	unsigned int i;
++
++	seq_printf(m, "mode:  %s%s\n", mttcan_mode_names[priv->mode],
++		   netif_running(priv->dev) ? "" : " (interface down)");
++	seq_printf(m, "CCCR:  init=%u cce=%u dar=%u csa=%u\n",
++		   !!(cccr & MTT_CCCR_INIT_MASK), !!(cccr & MTT_CCCR_CCE_MASK),
++		   !!(cccr & MTT_CCCR_DAR_MASK), !!(cccr & MTT_CCCR_CSA_MASK));
++	seq_printf(m, "elements: sidf=%u xidf=%u trig=%u\n",
++		   mttcan_used_sidf(priv), mttcan_used_xidf(priv),
++		   mttcan_used_trig(priv));
++
++	for (i = 0; i < ARRAY_SIZE(mttcan_status_desc); i++) {
++		val = ttcan_read32(priv, mttcan_status_desc[i].offset);
++		seq_printf(m, "%s: ", mttcan_status_desc[i].name);
++		mttcan_fields_show(m, &mttcan_status_desc[i], &val);
++	}
++
++	seq_printf(m, "TXBRP: 0x%08x\nTXBTO: 0x%08x\nTXBCF: 0x%08x\n",
++		   ttcan_read32(priv, ADR_MTTCAN_TXBRP),
++		   ttcan_read32(priv, ADR_MTTCAN_TXBTO),
++		   ttcan_read32(priv, ADR_MTTCAN_TXBCF));
++}
++
++/* ---- file operations ---- */
++
++static int mttcan_dfs_show(struct seq_file *m, void *unused)
++{
++	struct mttcan_dfs_file *df = m->private;
++	struct mttcan_priv *priv = df->priv;
++	unsigned int i;
++	u32 val;
++
++	switch (df->kind) {
++	case MTTCAN_DFS_MODE:
++		seq_printf(m, "%s\n", mttcan_mode_names[priv->mode]);
++		break;
++	case MTTCAN_DFS_STATUS:
++		mttcan_status_show(m, priv);
++		break;
++	case MTTCAN_DFS_TTIR_COUNT:
++		for (i = 0; i < MTTCAN_TTIR_NUM; i++)
++			seq_printf(m, "%-4s %u\n", mttcan_ttir_names[i],
++				   priv->tt_irq_count[i]);
++		break;
++	case MTTCAN_DFS_CFG:
++		mttcan_fields_show(m, df->desc, &priv->cfg[df->idx]);
++		break;
++	case MTTCAN_DFS_REG:
++		val = ttcan_read32(priv, df->desc->offset);
++		mttcan_fields_show(m, df->desc, &val);
++		break;
++	case MTTCAN_DFS_SIDF:
++		mttcan_fields_show(m, df->desc, &priv->sidf[df->idx]);
++		break;
++	case MTTCAN_DFS_XIDF:
++		mttcan_fields_show(m, df->desc, priv->xidf[df->idx]);
++		break;
++	case MTTCAN_DFS_TRIG:
++		mttcan_fields_show(m, df->desc, priv->trig[df->idx]);
++		break;
++	case MTTCAN_DFS_TXBUF:
++		mttcan_txbuf_show(m, priv, df->idx);
++		break;
++	}
++
++	return 0;
++}
++
++static int mttcan_dfs_open(struct inode *inode, struct file *file)
++{
++	return single_open(file, mttcan_dfs_show, inode->i_private);
++}
++
++static int mttcan_mode_parse(const char *s, enum mttcan_mode *mode)
++{
++	int i = sysfs_match_string(mttcan_mode_names, s);
++
++	if (i < 0)
++		return i;
++	*mode = i;
++	return 0;
++}
++
++/* configuration while the interface is down, called with rtnl lock */
++static int mttcan_dfs_write_down(struct mttcan_dfs_file *df, char *buf)
++{
++	struct mttcan_priv *priv = df->priv;
++	enum mttcan_mode mode;
++	int err;
++
++	if (netif_running(priv->dev))
++		return -EBUSY;
++
++	switch (df->kind) {
++	case MTTCAN_DFS_MODE:
++		err = mttcan_mode_parse(strim(buf), &mode);
++		if (!err)
++			priv->mode = mode;
++		return err;
++	case MTTCAN_DFS_CFG:
++		return mttcan_fields_parse(buf, df->desc, &priv->cfg[df->idx]);
++	case MTTCAN_DFS_SIDF:
++		return mttcan_fields_parse(buf, df->desc, &priv->sidf[df->idx]);
++	case MTTCAN_DFS_XIDF:
++		return mttcan_fields_parse(buf, df->desc, priv->xidf[df->idx]);
++	case MTTCAN_DFS_TRIG:
++		return mttcan_fields_parse(buf, df->desc, priv->trig[df->idx]);
++	default:
++		return -EINVAL;
++	}
++}
++
++static ssize_t mttcan_dfs_write(struct file *file, const char __user *ubuf,
++				size_t count, loff_t *ppos)
++{
++	struct seq_file *m = file->private_data;
++	struct mttcan_dfs_file *df = m->private;
++	struct mttcan_priv *priv = df->priv;
++	char *buf;
++	u32 val;
++	int err;
++
++	if (count > MTTCAN_DFS_MAX_INPUT)
++		return -E2BIG;
++
++	buf = memdup_user_nul(ubuf, count);
++	if (IS_ERR(buf))
++		return PTR_ERR(buf);
++
++	rtnl_lock();
++	switch (df->kind) {
++	case MTTCAN_DFS_TTIR_COUNT:
++		memset(priv->tt_irq_count, 0, sizeof(priv->tt_irq_count));
++		err = 0;
++		break;
++	case MTTCAN_DFS_REG:
++		/* read-modify-write of a runtime register */
++		val = ttcan_read32(priv, df->desc->offset);
++		err = mttcan_fields_parse(buf, df->desc, &val);
++		if (!err)
++			ttcan_write32(priv, df->desc->offset, val);
++		break;
++	case MTTCAN_DFS_TXBUF:
++		err = mttcan_txbuf_write(priv, df->idx, buf);
++		break;
++	case MTTCAN_DFS_STATUS:
++		err = -EINVAL;
++		break;
++	default:
++		err = mttcan_dfs_write_down(df, buf);
++		break;
++	}
++	rtnl_unlock();
++
++	kfree(buf);
++
++	return err ? err : count;
++}
++
++static const struct file_operations mttcan_dfs_fops = {
++	.owner = THIS_MODULE,
++	.open = mttcan_dfs_open,
++	.read = seq_read,
++	.write = mttcan_dfs_write,
++	.llseek = seq_lseek,
++	.release = single_release,
++};
++
++static void mttcan_dfs_add(struct mttcan_priv *priv, struct dentry *dir,
++			   const char *name, umode_t mode,
++			   enum mttcan_dfs_kind kind,
++			   const struct mttcan_desc *desc, unsigned int idx)
++{
++	struct mttcan_dfs_file *df;
++
++	df = devm_kzalloc(priv->device, sizeof(*df), GFP_KERNEL);
++	if (!df)
++		return;
++
++	df->priv = priv;
++	df->kind = kind;
++	df->desc = desc;
++	df->idx = idx;
++	debugfs_create_file(name, mode, dir, df, &mttcan_dfs_fops);
++}
++
++static void mttcan_dfs_add_elems(struct mttcan_priv *priv, struct dentry *dir,
++				 enum mttcan_dfs_kind kind,
++				 const struct mttcan_desc *desc,
++				 unsigned int num)
++{
++	char name[8];
++	unsigned int i;
++
++	for (i = 0; i < num; i++) {
++		snprintf(name, sizeof(name), "%02u", i);
++		mttcan_dfs_add(priv, dir, name, 0600, kind, desc, i);
++	}
++}
++
++void mttcan_debugfs_init(struct mttcan_priv *priv)
++{
++	struct debugfs_regset32 *regset;
++	struct dentry *dir, *sub;
++	unsigned int i;
++
++	if (IS_ERR_OR_NULL(mttcan_dfs_root))
++		return;
++
++	dir = debugfs_create_dir(dev_name(priv->device), mttcan_dfs_root);
++	priv->debugfs = dir;
++
++	regset = devm_kzalloc(priv->device, sizeof(*regset), GFP_KERNEL);
++	if (regset) {
++		regset->regs = mttcan_regs;
++		regset->nregs = ARRAY_SIZE(mttcan_regs);
++		regset->base = priv->base;
++		regset->dev = priv->device;
++		debugfs_create_regset32("regs", 0400, dir, regset);
++	}
++
++	mttcan_dfs_add(priv, dir, "mode", 0600, MTTCAN_DFS_MODE, NULL, 0);
++	mttcan_dfs_add(priv, dir, "status", 0400, MTTCAN_DFS_STATUS, NULL, 0);
++	mttcan_dfs_add(priv, dir, "ttir_count", 0600, MTTCAN_DFS_TTIR_COUNT,
++		       NULL, 0);
++	debugfs_create_u32("tt_stop", 0600, dir, &priv->tt_stop);
++
++	sub = debugfs_create_dir("cfg", dir);
++	for (i = 0; i < MTTCAN_CFG_NUM; i++)
++		mttcan_dfs_add(priv, sub, mttcan_cfg_desc[i].name, 0600,
++			       MTTCAN_DFS_CFG, &mttcan_cfg_desc[i], i);
++
++	sub = debugfs_create_dir("reg", dir);
++	for (i = 0; i < ARRAY_SIZE(mttcan_reg_desc); i++)
++		mttcan_dfs_add(priv, sub, mttcan_reg_desc[i].name, 0600,
++			       MTTCAN_DFS_REG, &mttcan_reg_desc[i], i);
++
++	sub = debugfs_create_dir("filter", dir);
++	mttcan_dfs_add_elems(priv, debugfs_create_dir("std", sub),
++			     MTTCAN_DFS_SIDF, &mttcan_sidf_desc,
++			     MTTCAN_NUM_SIDF);
++	mttcan_dfs_add_elems(priv, debugfs_create_dir("xtd", sub),
++			     MTTCAN_DFS_XIDF, &mttcan_xidf_desc,
++			     MTTCAN_NUM_XIDF);
++
++	mttcan_dfs_add_elems(priv, debugfs_create_dir("trigger", dir),
++			     MTTCAN_DFS_TRIG, &mttcan_trig_desc,
++			     MTTCAN_NUM_TRIG);
++	mttcan_dfs_add_elems(priv, debugfs_create_dir("txbuf", dir),
++			     MTTCAN_DFS_TXBUF, NULL, MTTCAN_NUM_TXBUF);
++}
++
++void mttcan_debugfs_exit(struct mttcan_priv *priv)
++{
++	debugfs_remove_recursive(priv->debugfs);
++	priv->debugfs = NULL;
++}
++
++void mttcan_debugfs_root_init(void)
++{
++	mttcan_dfs_root = debugfs_create_dir(KBUILD_MODNAME, NULL);
++}
++
++void mttcan_debugfs_root_exit(void)
++{
++	debugfs_remove_recursive(mttcan_dfs_root);
++	mttcan_dfs_root = NULL;
++}
+diff --git a/drivers/net/can/mttcan/mttcan_tt.c b/drivers/net/can/mttcan/mttcan_tt.c
+index 326f2c3ab..2d3db3753 100644
+--- a/drivers/net/can/mttcan/mttcan_tt.c
++++ b/drivers/net/can/mttcan/mttcan_tt.c
+@@ -3,7 +3,6 @@
+  * Copyright (c) 2022, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+  */
+ 
+-
+ #include <linux/iopoll.h>
+ 
+ #include "mttcan.h"
+-- 
+2.43.0
+
