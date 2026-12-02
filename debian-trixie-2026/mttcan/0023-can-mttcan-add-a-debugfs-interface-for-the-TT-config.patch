@@ -1,4 +1,4 @@
-From 7f1d64f019fa8c3437a6682c1b5f7323e4d8f58d Mon Sep 17 00:00:00 2001
+From 94ba6886ad87c5705f06845702c081d3f67bcb7d Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Wed, 2 Dec 2026 10:48:59 +0000
 Subject: [PATCH 23/23] can: mttcan: add a debugfs interface for the TT
@@ -34,9 +34,9 @@ Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
  drivers/net/can/mttcan/Makefile         |   2 +-
  drivers/net/can/mttcan/mttcan.h         |   9 +
  drivers/net/can/mttcan/mttcan_core.c    |  24 +-
- drivers/net/can/mttcan/mttcan_debugfs.c | 872 ++++++++++++++++++++++++
+ drivers/net/can/mttcan/mttcan_debugfs.c | 873 ++++++++++++++++++++++++
  drivers/net/can/mttcan/mttcan_tt.c      |   1 -
- 5 files changed, 904 insertions(+), 4 deletions(-)
+ 5 files changed, 905 insertions(+), 4 deletions(-)
  create mode 100644 drivers/net/can/mttcan/mttcan_debugfs.c
 
 diff --git a/drivers/net/can/mttcan/Makefile b/drivers/net/can/mttcan/Makefile
@@ -76,7 +76,7 @@ index d806b40d7..7a33041e6 100644
 +
  #endif
 diff --git a/drivers/net/can/mttcan/mttcan_core.c b/drivers/net/can/mttcan/mttcan_core.c
-index bc216a5bb..3777cbad5 100644
+index 08342c080..c093d7927 100644
 --- a/drivers/net/can/mttcan/mttcan_core.c
 +++ b/drivers/net/can/mttcan/mttcan_core.c
 @@ -716,7 +716,7 @@ static void mttcan_handle_errors(struct net_device *dev, u32 ir, u32 psr)
@@ -133,10 +133,10 @@ index bc216a5bb..3777cbad5 100644
  MODULE_DESCRIPTION("Platform CAN bus driver for Bosch M_TTCAN controller");
 diff --git a/drivers/net/can/mttcan/mttcan_debugfs.c b/drivers/net/can/mttcan/mttcan_debugfs.c
 new file mode 100644
-index 000000000..39fca0cde
+index 000000000..e4d210864
 --- /dev/null
 +++ b/drivers/net/can/mttcan/mttcan_debugfs.c
-@@ -0,0 +1,872 @@
+@@ -0,0 +1,873 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/* debugfs interface of the mttcan driver
 + *
@@ -146,6 +146,7 @@ index 000000000..39fca0cde
 + */
 +
 +#include <linux/debugfs.h>
++#include <linux/hex.h>
 +#include <linux/iopoll.h>
 +#include <linux/rtnetlink.h>
 +#include <linux/seq_file.h>

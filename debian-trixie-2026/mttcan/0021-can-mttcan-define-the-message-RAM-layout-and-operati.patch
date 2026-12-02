@@ -1,4 +1,4 @@
-From 1f13cf016205c2f30e96b695cba9b2f9bfcf43e3 Mon Sep 17 00:00:00 2001
+From e9f16e6eacf9a5d8468c54ff217ec78075c157b6 Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Wed, 2 Dec 2026 10:46:00 +0000
 Subject: [PATCH 21/23] can: mttcan: define the message RAM layout and
@@ -39,11 +39,11 @@ follows in a separate patch.
 Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
 ---
  drivers/net/can/mttcan/mttcan.h      | 156 +++++-------
- drivers/net/can/mttcan/mttcan_core.c | 247 +++++++-----------
+ drivers/net/can/mttcan/mttcan_core.c | 249 +++++++------------
  drivers/net/can/mttcan/mttcan_hw.c   | 150 +----------
  drivers/net/can/mttcan/mttcan_mram.c | 358 ++++++++++-----------------
  drivers/net/can/mttcan/mttcan_tt.c   | 245 ++++++------------
- 5 files changed, 351 insertions(+), 805 deletions(-)
+ 5 files changed, 352 insertions(+), 806 deletions(-)
 
 diff --git a/drivers/net/can/mttcan/mttcan.h b/drivers/net/can/mttcan/mttcan.h
 index abc629152..d806b40d7 100644
@@ -315,7 +315,7 @@ index abc629152..d806b40d7 100644
 -u64 ttcan_read_ts_cntr(struct cyclecounter *ccnt);
  #endif
 diff --git a/drivers/net/can/mttcan/mttcan_core.c b/drivers/net/can/mttcan/mttcan_core.c
-index cc19cced1..bc216a5bb 100644
+index cc19cced1..08342c080 100644
 --- a/drivers/net/can/mttcan/mttcan_core.c
 +++ b/drivers/net/can/mttcan/mttcan_core.c
 @@ -9,135 +9,59 @@
@@ -557,6 +557,15 @@ index cc19cced1..bc216a5bb 100644
  		ttcan_set_config_change_enable(priv);
  
  	if (err && net_ratelimit()) {
+@@ -794,7 +743,7 @@ static void mttcan_handle_tt_irq(struct net_device *dev, u32 ttir)
+ 		for_each_set_bit(bit, &bits, MTTCAN_TTIR_NUM)
+ 			netdev_warn(dev, "TT error %s, TTOST 0x%08x\n",
+ 				    mttcan_ttir_names[bit],
+-				    ttcan_get_ttost(priv));
++				    ttcan_read32(priv, ADR_MTTCAN_TTOST));
+ 	}
+ }
+ 
 @@ -926,6 +875,9 @@ static int mttcan_open(struct net_device *dev)
  		goto exit_open_fail;
  	}
