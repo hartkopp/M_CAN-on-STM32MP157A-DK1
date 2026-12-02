@@ -531,6 +531,18 @@ To use the current can-utils or iproute2 from git, build them on the board, e.g.
 git clone https://github.com/linux-can/can-utils.git && cd can-utils && make
 ```
 
+The kernel messages go to the serial console (`console=ttySTM0,115200`,
+console log level 7). Each line blocks the CPU for ~5 ms, which disturbs
+timing measurements (e.g. cyclic `CAN_BCM` transmissions). Keep the
+messages in `dmesg` only:
+
+```bash
+echo "kernel.printk = 4 4 1 7" > /etc/sysctl.d/20-printk.conf
+```
+```bash
+sysctl -p /etc/sysctl.d/20-printk.conf
+```
+
 ## Kernel updates
 
 Build a new kernel on the host and copy the archive to the board:
@@ -619,6 +631,42 @@ linux/scripts/diffconfig build/config.before build/linux/.config
 tree and are not touched by `git pull` or `git rebase`.
 
 ## Variants
+
+### TTCAN on FDCAN1 with the mttcan driver
+
+FDCAN1 of the STM32MP157 is a Bosch M_TTCAN (time-triggered CAN, ISO
+11898-4). The project [mttcan](https://github.com/hartkopp/mttcan/tree/dk1-mttcan)
+ports the NVIDIA `mttcan` driver to mainline and uses it for FDCAN1, FDCAN2
+stays with `m_can`. The patch series is in
+[debian-trixie-2026/mttcan](debian-trixie-2026/mttcan). It also contains two
+fixes for the CAN core that are useful without TTCAN: `can: rx-offload: do
+not count echo frames as received frames` (also used by `m_can`) and `can:
+bcm: avoid the drift of the cyclic transmission period`.
+
+Apply the series after the two device tree patches (in `linux`):
+
+```bash
+git am ../mttcan/*.patch
+```
+
+and enable the driver in `stm-local.config`:
+
+```
+CONFIG_CAN_MTTCAN=m
+```
+
+Then build and install the kernel as usual (`./mk-kernel.sh`, `kinstall`).
+FDCAN1 (`4400e000.can`) is bound to `mttcan`, FDCAN2 (`4400f000.can`) to
+`m_can`; the names `can0`/`can1` depend on the probe order (check with
+`ls /sys/bus/platform/devices/4400e000.can/net/`). Without further
+configuration FDCAN1 works in event-driven mode like `m_can`. The
+time-triggered modes are configured via debugfs, see
+[API.md](https://github.com/hartkopp/mttcan/blob/dk1-mttcan/API.md). The test
+scripts are in
+[scripts/](https://github.com/hartkopp/mttcan/blob/dk1-mttcan/scripts/README.md)
+(clone the repository on the board, needs `python3` for the `CAN_BCM` time
+master: `apt install --no-install-recommends python3`). Set the console log
+level low before measurements (see [Using CAN](#using-can)).
 
 ### A fuller system with graphics (untested)
 
