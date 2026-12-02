@@ -1,4 +1,4 @@
-From 14000b4fbbeecb6e0f60ca622c9995c762d29b48 Mon Sep 17 00:00:00 2001
+From bbe2108e84ba458a44037b0a471e8bce516fcb8d Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Wed, 2 Dec 2026 10:46:00 +0000
 Subject: [PATCH 21/25] can: mttcan: define the message RAM layout and

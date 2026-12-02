@@ -1,4 +1,4 @@
-From 2e09559bf97d030a4685cad432bedf7947c4b5b2 Mon Sep 17 00:00:00 2001
+From 68c453da61ef909b23fc22e7ed101709106f5d14 Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Wed, 2 Dec 2026 10:48:59 +0000
 Subject: [PATCH 23/25] can: mttcan: add a debugfs interface for the TT

@@ -639,9 +639,10 @@ FDCAN1 of the STM32MP157 is a Bosch M_TTCAN (time-triggered CAN, ISO
 ports the NVIDIA `mttcan` driver to mainline and uses it for FDCAN1, FDCAN2
 stays with `m_can`. The patch series is in
 [debian-trixie-2026/mttcan](debian-trixie-2026/mttcan). It also contains two
-fixes for the CAN core that are useful without TTCAN: `can: rx-offload: do
+changes of the CAN core that are useful without TTCAN: `can: rx-offload: do
 not count echo frames as received frames` (also used by `m_can`) and `can:
-bcm: avoid the drift of the cyclic transmission period`.
+bcm: add TX_TIMER_FORWARD for phase stable cyclic transmissions` (new
+TX_SETUP flag: the mean period of a cyclic transmission equals the interval).
 
 Apply the series after the two device tree patches (in `linux`):
 

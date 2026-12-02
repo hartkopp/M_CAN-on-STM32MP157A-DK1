@@ -1,0 +1,192 @@
+From b2a06065047d8e12ce09ebe40b240fd3cf7a3e8b Mon Sep 17 00:00:00 2001
+From: Oliver Hartkopp <socketcan@hartkopp.net>
+Date: Wed, 2 Dec 2026 17:39:15 +0000
+Subject: [PATCH 25/25] can: bcm: add TX_TIMER_FORWARD for phase stable cyclic
+ transmissions
+
+bcm_tx_timeout_handler() sets the next expiry of the transmission timer
+to the current time plus the interval (bcm_tx_set_expiry()), i.e. after
+the frame has been sent. The latency of the soft hrtimer callback and the
+time needed for the transmission add up in every period: on an
+STM32MP157 (Cortex-A7, 650 MHz) a 2 ms interval results in a mean period
+of 2042 us (min. 2016 us, max. 2162 us) measured with the hardware
+timestamps of a CAN adapter.
+
+Add the flag TX_TIMER_FORWARD for TX_SETUP: the expiry is advanced with
+hrtimer_forward_now() from the previous expiry. The mean period equals
+the interval then (1999.997 us in the same setup), the callback latency
+remains as jitter only. hrtimer_forward_now() always returns an expiry in
+the future and uses at least the timer resolution as interval: when the
+callback is delayed by more than one interval (or for very short
+intervals) the missed points in time are skipped instead of being sent as
+a burst. One frame is sent per timer expiry as before, the sequence of a
+multiple frame transmission is not affected.
+
+The behaviour without the flag is unchanged, as some applications may
+depend on the minimum distance of one interval between two frames. The
+start of the timer (TX_SETUP with STARTTIMER) uses the current time plus
+the interval in both cases. Operations with TX_TIMER_FORWARD are marked
+with "fwd" in /proc/net/can-bcm/.
+
+Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
+---
+ Documentation/networking/can.rst | 14 ++++++++
+ include/uapi/linux/can/bcm.h     |  1 +
+ net/can/bcm.c                    | 58 +++++++++++++++++++++++---------
+ 3 files changed, 57 insertions(+), 16 deletions(-)
+
+diff --git a/Documentation/networking/can.rst b/Documentation/networking/can.rst
+index 51bc70748..82a70ffeb 100644
+--- a/Documentation/networking/can.rst
++++ b/Documentation/networking/can.rst
+@@ -882,6 +882,11 @@ RX_RTR_FRAME:
+ CAN_FD_FRAME:
+ 	The CAN frames following the bcm_msg_head are struct canfd_frame's
+ 
++TX_TIMER_FORWARD:
++	Phase stable cyclic transmission: the next expiry of the transmission
++	timer is calculated from the previous expiry instead of the current
++	time (see Broadcast Manager Transmission Timers).
++
+ Broadcast Manager Transmission Timers
+ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ 
+@@ -892,6 +897,15 @@ only one timer is needed 'count' is set to zero and only 'ival2' is used.
+ When SET_TIMER and START_TIMER flag were set the timers are activated.
+ The timer values can be altered at runtime when only SET_TIMER is set.
+ 
++By default the next expiry of the timer is the current time plus the
++interval, calculated after the CAN frame has been sent. The latency of the
++timer and the time for the transmission add up in every period, so the
++mean period is longer than the interval. With the TX_TIMER_FORWARD flag the
++next expiry is calculated from the previous expiry: the mean period equals
++the interval and the latency only causes jitter. When the timer is delayed
++by more than one interval, the missed points in time are skipped: one CAN
++frame is sent per timer expiry, the frames are not sent as a burst.
++
+ 
+ Broadcast Manager message sequence transmission
+ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+diff --git a/include/uapi/linux/can/bcm.h b/include/uapi/linux/can/bcm.h
+index f1e45f533..60ddd50ea 100644
+--- a/include/uapi/linux/can/bcm.h
++++ b/include/uapi/linux/can/bcm.h
+@@ -101,5 +101,6 @@ enum {
+ #define TX_RESET_MULTI_IDX  0x0200
+ #define RX_RTR_FRAME        0x0400
+ #define CAN_FD_FRAME        0x0800
++#define TX_TIMER_FORWARD    0x1000
+ 
+ #endif /* !_UAPI_CAN_BCM_H */
+diff --git a/net/can/bcm.c b/net/can/bcm.c
+index dc9e28904..c25ab532a 100644
+--- a/net/can/bcm.c
++++ b/net/can/bcm.c
+@@ -290,6 +290,9 @@ static int bcm_proc_show(struct seq_file *m, void *v)
+ 			seq_printf(m, "t2=%lld ",
+ 				   (long long)ktime_to_us(op->kt_ival2));
+ 
++		if (op->flags & TX_TIMER_FORWARD)
++			seq_puts(m, "fwd ");
++
+ 		seq_printf(m, "# sent %ld\n",
+ 			   atomic_long_read(&op->frames_abs));
+ 	}
+@@ -475,31 +478,34 @@ static void bcm_send_to_user(struct bcm_op *op, struct bcm_msg_head *head,
+ 	}
+ }
+ 
+-static bool bcm_tx_set_expiry(struct bcm_op *op, struct hrtimer *hrt)
++/* bcm_tx_get_ival - get the current interval (ival1 while count > 0) */
++static bool bcm_tx_get_ival(struct bcm_op *op, ktime_t *ival)
+ {
+-	ktime_t ival;
++	bool ret = true;
+ 
+ 	spin_lock_bh(&op->bcm_tx_lock);
+ 
+ 	if (op->kt_ival1 && op->count)
+-		ival = op->kt_ival1;
+-	else if (op->kt_ival2) {
+-		ival = op->kt_ival2;
+-	} else {
+-		spin_unlock_bh(&op->bcm_tx_lock);
+-		return false;
+-	}
++		*ival = op->kt_ival1;
++	else if (op->kt_ival2)
++		*ival = op->kt_ival2;
++	else
++		ret = false;
+ 
+ 	spin_unlock_bh(&op->bcm_tx_lock);
+ 
+-	hrtimer_set_expires(hrt, ktime_add(ktime_get(), ival));
+-	return true;
++	return ret;
+ }
+ 
+ static void bcm_tx_start_timer(struct bcm_op *op)
+ {
+-	if (bcm_tx_set_expiry(op, &op->timer))
+-		hrtimer_start_expires(&op->timer, HRTIMER_MODE_ABS_SOFT);
++	ktime_t ival;
++
++	if (!bcm_tx_get_ival(op, &ival))
++		return;
++
++	hrtimer_set_expires(&op->timer, ktime_add(ktime_get(), ival));
++	hrtimer_start_expires(&op->timer, HRTIMER_MODE_ABS_SOFT);
+ }
+ 
+ /* bcm_tx_timeout_handler - performs cyclic CAN frame transmissions */
+@@ -507,7 +513,8 @@ static enum hrtimer_restart bcm_tx_timeout_handler(struct hrtimer *hrtimer)
+ {
+ 	struct bcm_op *op = container_of(hrtimer, struct bcm_op, timer);
+ 	struct bcm_msg_head msg_head;
+-	bool tx_ival1, tx_ival2;
++	bool tx_ival1, tx_ival2, forward;
++	ktime_t ival;
+ 
+ 	/* snapshot kt_ival1/kt_ival2/count under lock to avoid torn
+ 	 * ktime_t reads racing with concurrent bcm_tx_setup() updates
+@@ -515,6 +522,7 @@ static enum hrtimer_restart bcm_tx_timeout_handler(struct hrtimer *hrtimer)
+ 	spin_lock_bh(&op->bcm_tx_lock);
+ 	tx_ival1 = op->kt_ival1 && (op->count > 0);
+ 	tx_ival2 = !!op->kt_ival2;
++	forward = op->flags & TX_TIMER_FORWARD;
+ 	spin_unlock_bh(&op->bcm_tx_lock);
+ 
+ 	if (tx_ival1) {
+@@ -551,8 +559,26 @@ static enum hrtimer_restart bcm_tx_timeout_handler(struct hrtimer *hrtimer)
+ 		bcm_can_tx(op, NULL);
+ 	}
+ 
+-	return bcm_tx_set_expiry(op, &op->timer) ?
+-		HRTIMER_RESTART : HRTIMER_NORESTART;
++	if (!bcm_tx_get_ival(op, &ival))
++		return HRTIMER_NORESTART;
++
++	if (forward) {
++		/* TX_TIMER_FORWARD: advance the expiry from the previous
++		 * expiry: the latency of the timer callback and the time for
++		 * the transmission do not add up from period to period.
++		 * hrtimer_forward_now() always returns an expiry in the
++		 * future: when the callback is delayed by more than one
++		 * interval (or the interval is shorter than the timer
++		 * resolution) the missed periods are skipped instead of being
++		 * sent as a burst.
++		 */
++		hrtimer_forward_now(hrtimer, ival);
++	} else {
++		/* the next expiry is relative to the current time */
++		hrtimer_set_expires(hrtimer, ktime_add(ktime_get(), ival));
++	}
++
++	return HRTIMER_RESTART;
+ }
+ 
+ /*
+-- 
+2.43.0
+
