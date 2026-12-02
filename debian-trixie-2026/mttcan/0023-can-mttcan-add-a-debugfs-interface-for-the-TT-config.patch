@@ -1,7 +1,7 @@
-From cf907f1416c90dbfad4982cda6b3acd24c77f3e0 Mon Sep 17 00:00:00 2001
+From 3f823a38262d72158c37aa8dbba0cad0ed81d184 Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Wed, 2 Dec 2026 10:48:59 +0000
-Subject: [PATCH 23/23] can: mttcan: add a debugfs interface for the TT
+Subject: [PATCH 23/25] can: mttcan: add a debugfs interface for the TT
  configuration
 
 Add an experimental configuration and diagnosis interface in
@@ -34,9 +34,9 @@ Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
  drivers/net/can/mttcan/Makefile         |   2 +-
  drivers/net/can/mttcan/mttcan.h         |   9 +
  drivers/net/can/mttcan/mttcan_core.c    |  24 +-
- drivers/net/can/mttcan/mttcan_debugfs.c | 873 ++++++++++++++++++++++++
+ drivers/net/can/mttcan/mttcan_debugfs.c | 876 ++++++++++++++++++++++++
  drivers/net/can/mttcan/mttcan_tt.c      |   1 -
- 5 files changed, 905 insertions(+), 4 deletions(-)
+ 5 files changed, 908 insertions(+), 4 deletions(-)
  create mode 100644 drivers/net/can/mttcan/mttcan_debugfs.c
 
 diff --git a/drivers/net/can/mttcan/Makefile b/drivers/net/can/mttcan/Makefile
@@ -133,10 +133,10 @@ index cfcf87f98..d9ed28c9f 100644
  MODULE_DESCRIPTION("Platform CAN bus driver for Bosch M_TTCAN controller");
 diff --git a/drivers/net/can/mttcan/mttcan_debugfs.c b/drivers/net/can/mttcan/mttcan_debugfs.c
 new file mode 100644
-index 000000000..e4d210864
+index 000000000..04f89d23f
 --- /dev/null
 +++ b/drivers/net/can/mttcan/mttcan_debugfs.c
-@@ -0,0 +1,873 @@
+@@ -0,0 +1,876 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/* debugfs interface of the mttcan driver
 + *
@@ -680,8 +680,11 @@ index 000000000..e4d210864
 +
 +	if (cancel || clear) {
 +		priv->txbuf_add &= ~BIT(idx);
-+		if (clear)
++		if (clear) {
 +			priv->txbuf_valid &= ~BIT(idx);
++			priv->txbuf_count[idx] = 0;
++			priv->txbuf_ts[idx] = 0;
++		}
 +		if (running)
 +			return mttcan_txbuf_cancel(priv, idx);
 +		return 0;

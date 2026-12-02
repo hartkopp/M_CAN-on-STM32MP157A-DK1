@@ -1,7 +1,7 @@
 From 39025c17d9078216ac57abc1e8a4dfe1413a0b20 Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Tue, 1 Dec 2026 19:54:50 +0000
-Subject: [PATCH 11/19] can: mttcan: flatten the source directory structure
+Subject: [PATCH 11/25] can: mttcan: flatten the source directory structure
 
 The NVIDIA driver is split into an OS independent HAL (hal/), the Linux
 specific part (native/) and the headers (include/). As a first step to

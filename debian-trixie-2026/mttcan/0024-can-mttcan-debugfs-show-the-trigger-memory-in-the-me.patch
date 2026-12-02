@@ -1,8 +1,8 @@
-From e1e072bcb21caa50fec406e31e48a92f9b445c97 Mon Sep 17 00:00:00 2001
+From b28973075955d17062ed5a59b7530c3f5a85286e Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Wed, 2 Dec 2026 15:46:45 +0000
-Subject: [PATCH] can: mttcan: debugfs: show the trigger memory in the message
- RAM
+Subject: [PATCH 24/25] can: mttcan: debugfs: show the trigger memory in the
+ message RAM
 
 The message status count (MSC) of the trigger elements is maintained by
 the hardware in the trigger memory. While the interface is running in a
@@ -15,10 +15,10 @@ Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
  1 file changed, 28 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/net/can/mttcan/mttcan_debugfs.c b/drivers/net/can/mttcan/mttcan_debugfs.c
-index e4d210864..8cf1be04f 100644
+index 04f89d23f..5752adc88 100644
 --- a/drivers/net/can/mttcan/mttcan_debugfs.c
 +++ b/drivers/net/can/mttcan/mttcan_debugfs.c
-@@ -626,6 +626,33 @@ static void mttcan_status_show(struct seq_file *m, struct mttcan_priv *priv)
+@@ -629,6 +629,33 @@ static void mttcan_status_show(struct seq_file *m, struct mttcan_priv *priv)
  		   ttcan_read32(priv, ADR_MTTCAN_TXBCF));
  }
  
@@ -52,7 +52,7 @@ index e4d210864..8cf1be04f 100644
  /* ---- file operations ---- */
  
  static int mttcan_dfs_show(struct seq_file *m, void *unused)
-@@ -661,7 +688,7 @@ static int mttcan_dfs_show(struct seq_file *m, void *unused)
+@@ -664,7 +691,7 @@ static int mttcan_dfs_show(struct seq_file *m, void *unused)
  		mttcan_fields_show(m, df->desc, priv->xidf[df->idx]);
  		break;
  	case MTTCAN_DFS_TRIG:

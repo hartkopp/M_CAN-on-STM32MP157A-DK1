@@ -1,7 +1,7 @@
 From 89b033e7c4c267fa42ea5ab7bf0aa5ee9bf9efc7 Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Tue, 1 Dec 2026 19:54:17 +0000
-Subject: [PATCH 10/19] can: mttcan: remove Tegra support
+Subject: [PATCH 10/25] can: mttcan: remove Tegra support
 
 The driver is used for experiments with the time-triggered features of
 the FDCAN1 (Bosch M_TTCAN) of the STM32MP15 only. The Tegra support can

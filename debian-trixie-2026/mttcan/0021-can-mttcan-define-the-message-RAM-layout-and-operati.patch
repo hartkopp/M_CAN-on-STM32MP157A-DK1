@@ -1,7 +1,7 @@
 From 6eb54e01e02849e0848f750946b94631c2aa6b33 Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Wed, 2 Dec 2026 10:46:00 +0000
-Subject: [PATCH 21/23] can: mttcan: define the message RAM layout and
+Subject: [PATCH 21/25] can: mttcan: define the message RAM layout and
  operating mode at runtime
 
 The NVIDIA driver reads the operating mode (tt-param) and the message RAM

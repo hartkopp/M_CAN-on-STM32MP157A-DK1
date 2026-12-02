@@ -1,7 +1,7 @@
 From 49795c656ad2b1f0370b373aba58c3fb024dc147 Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Wed, 2 Dec 2026 10:42:24 +0000
-Subject: [PATCH 20/23] can: mttcan: remove the NVIDIA sysfs interface
+Subject: [PATCH 20/25] can: mttcan: remove the NVIDIA sysfs interface
 
 The NVIDIA driver provides a register level configuration interface with
 sysfs attributes in the network device directory (filters, TT registers,

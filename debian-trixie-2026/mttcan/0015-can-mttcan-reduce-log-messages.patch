@@ -1,7 +1,7 @@
 From 3164754d54a381f66074bf8b5676c9e2c5b2fa47 Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Tue, 1 Dec 2026 20:00:48 +0000
-Subject: [PATCH 15/19] can: mttcan: reduce log messages
+Subject: [PATCH 15/25] can: mttcan: reduce log messages
 
 - "Bitrate set" and the ctrlmode were printed with info level on every
   configuration: use debug level

@@ -1,7 +1,7 @@
 From 53ff6be58178684ea47cd2d2f1a61521524563b4 Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Wed, 2 Dec 2026 10:46:01 +0000
-Subject: [PATCH 22/23] ARM: dts: stm32: stm32mp157a-dk1: remove the mttcan
+Subject: [PATCH 22/25] ARM: dts: stm32: stm32mp157a-dk1: remove the mttcan
  configuration properties
 
 The mttcan driver defines the message RAM layout and the operating mode

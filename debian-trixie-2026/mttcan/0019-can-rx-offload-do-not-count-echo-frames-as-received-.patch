@@ -1,7 +1,7 @@
 From 9f60bdc3b8e52dbdfc0be32cec86e0352b5ea4d2 Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Tue, 1 Dec 2026 20:44:22 +0000
-Subject: [PATCH 19/19] can: rx-offload: do not count echo frames as received
+Subject: [PATCH 19/25] can: rx-offload: do not count echo frames as received
  frames
 
 Drivers using rx-offload do not account received frames themselves.
