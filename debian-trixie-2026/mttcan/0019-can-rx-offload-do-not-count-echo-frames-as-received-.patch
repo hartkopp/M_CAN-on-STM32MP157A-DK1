@@ -1,30 +1,38 @@
-From 1dc2d22d0047c4de609ae476d00d4b11c4bf0626 Mon Sep 17 00:00:00 2001
+From 9f60bdc3b8e52dbdfc0be32cec86e0352b5ea4d2 Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Tue, 1 Dec 2026 20:44:22 +0000
 Subject: [PATCH 19/19] can: rx-offload: do not count echo frames as received
  frames
 
-can_rx_offload_napi_poll() increases the rx_packets and rx_bytes
-statistics for every delivered skb except error frames. This includes
-the echo skbs of transmitted frames which are queued by the drivers
-with can_rx_offload_get_echo_skb_queue_timestamp() or
-can_rx_offload_get_echo_skb_queue_tail(). The drivers already account
-these frames in the tx_packets and tx_bytes statistics with the length
-returned by these functions.
+Drivers using rx-offload do not account received frames themselves.
+The RX statistics (rx_packets, rx_bytes) are updated centrally in
+can_rx_offload_napi_poll() for every delivered skb except error frames.
 
-As a result the RX statistics of e.g. mcp251xfd, flexcan, gs_usb,
-rockchip_canfd and m_can (peripheral mode) increase with every
-transmitted frame (in addition to the TX statistics).
+This also includes the echo skbs of transmitted frames, which drivers
+queue with can_rx_offload_get_echo_skb_queue_timestamp() or
+can_rx_offload_get_echo_skb_queue_tail() to deliver them in the right
+order with the received frames. The drivers already account these
+frames in the TX statistics (tx_packets, tx_bytes) with the length
+returned by these functions. As a result the RX statistics of
+rx-offload based drivers (e.g. mcp251xfd, flexcan, gs_usb,
+rockchip_canfd, m_can in peripheral mode) increase with every
+transmitted frame.
 
-Mark the echo skbs in the rx-offload control buffer when they are
-queued and skip them in the RX statistics of
-can_rx_offload_napi_poll(). The control buffer of echo skbs is
-initialized explicitly as it may contain data from the transmit path.
+can_rx_offload_napi_poll() can not distinguish echo skbs from received
+skbs: __can_get_echo_skb() resets skb->pkt_type from PACKET_LOOPBACK to
+PACKET_BROADCAST, and skb->sk is not set for all transmitted frames
+(e.g. frames forwarded by can-gw).
+
+Mark the echo skbs in the rx-offload control buffer, which already
+holds the timestamp for the sorted queue, when they are queued and skip
+them in the RX statistics. The flag is initialized in all queueing
+paths as the control buffer of an echo skb may still contain data from
+the transmit path.
 
 Fixes: 55059f2b7f86 ("can: rx-offload: introduce can_rx_offload_get_echo_skb() and can_rx_offload_queue_sorted() functions")
 Fixes: 8e0e2950c9ef ("can: rx-offload: add can_rx_offload_get_echo_skb_queue_tail()")
 Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
-(cherry picked from commit 725452de4b06fa8034b4037b4bb775615433b764)
+(cherry picked from commit dc2b3f82677adf1ab851320a2cd25d1088b59f7d)
 ---
  drivers/net/can/dev/rx-offload.c | 36 +++++++++++++++++++++++++-------
  1 file changed, 29 insertions(+), 7 deletions(-)
