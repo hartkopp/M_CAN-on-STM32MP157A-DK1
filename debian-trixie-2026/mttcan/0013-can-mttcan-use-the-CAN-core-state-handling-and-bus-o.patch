@@ -1,4 +1,4 @@
-From b0196fa7830e5b875f4ec14a41210fe4a736a863 Mon Sep 17 00:00:00 2001
+From 2a7dacee67f8ca2497b7d41b775a883ce9f9075e Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Tue, 1 Dec 2026 20:00:03 +0000
 Subject: [PATCH 13/25] can: mttcan: use the CAN core state handling and
@@ -33,7 +33,7 @@ Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
  3 files changed, 61 insertions(+), 177 deletions(-)
 
 diff --git a/drivers/net/can/mttcan/mttcan.h b/drivers/net/can/mttcan/mttcan.h
-index 90e5431d9..38f9b1e53 100644
+index 90e5431d9c..38f9b1e53d 100644
 --- a/drivers/net/can/mttcan/mttcan.h
 +++ b/drivers/net/can/mttcan/mttcan.h
 @@ -55,7 +55,6 @@
@@ -61,7 +61,7 @@ index 90e5431d9..38f9b1e53 100644
  int ttcan_set_config_change_enable(struct ttcan_controller *ttcan);
  void ttcan_reset_config_change_enable(struct ttcan_controller *ttcan);
 diff --git a/drivers/net/can/mttcan/mttcan_core.c b/drivers/net/can/mttcan/mttcan_core.c
-index 29087d691..949b87889 100644
+index 29087d691f..949b878890 100644
 --- a/drivers/net/can/mttcan/mttcan_core.c
 +++ b/drivers/net/can/mttcan/mttcan_core.c
 @@ -332,74 +332,59 @@ static void mttcan_rx_buffers(struct mttcan_priv *priv)
@@ -360,7 +360,7 @@ index 29087d691..949b87889 100644
  	ret = mttcan_prepare_clock(priv);
  	if (ret)
 diff --git a/drivers/net/can/mttcan/mttcan_hw.c b/drivers/net/can/mttcan/mttcan_hw.c
-index 8b997cc02..7ca447bda 100644
+index 8b997cc024..7ca447bdac 100644
 --- a/drivers/net/can/mttcan/mttcan_hw.c
 +++ b/drivers/net/can/mttcan/mttcan_hw.c
 @@ -71,15 +71,6 @@ int ttcan_set_init(struct ttcan_controller *ttcan)

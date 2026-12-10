@@ -1,4 +1,4 @@
-From 89b033e7c4c267fa42ea5ab7bf0aa5ee9bf9efc7 Mon Sep 17 00:00:00 2001
+From efb2185afe0eb4d261fba59261e999e9dc54eb50 Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Tue, 1 Dec 2026 19:54:17 +0000
 Subject: [PATCH 10/25] can: mttcan: remove Tegra support
@@ -33,7 +33,7 @@ Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
  delete mode 100644 drivers/net/can/mttcan/include/m_ttcan_ivc.h
 
 diff --git a/drivers/net/can/mttcan/Kconfig b/drivers/net/can/mttcan/Kconfig
-index e3925cb2c..42bf2fba5 100644
+index e3925cb2ce..42bf2fba58 100644
 --- a/drivers/net/can/mttcan/Kconfig
 +++ b/drivers/net/can/mttcan/Kconfig
 @@ -1,16 +1,16 @@
@@ -59,7 +59,7 @@ index e3925cb2c..42bf2fba5 100644
  	  To compile this driver as a module, choose M here: the module
  	  will be called mttcan.
 diff --git a/drivers/net/can/mttcan/hal/m_ttcan.c b/drivers/net/can/mttcan/hal/m_ttcan.c
-index edb774988..cdfe28d0d 100644
+index edb7749884..cdfe28d0de 100644
 --- a/drivers/net/can/mttcan/hal/m_ttcan.c
 +++ b/drivers/net/can/mttcan/hal/m_ttcan.c
 @@ -44,19 +44,6 @@ int ttcan_write32_check(struct ttcan_controller *ttcan,
@@ -110,7 +110,7 @@ index edb774988..cdfe28d0d 100644
  	} else {
  		if (timer_prescalar > 15)
 diff --git a/drivers/net/can/mttcan/include/m_ttcan.h b/drivers/net/can/mttcan/include/m_ttcan.h
-index de89a32f5..1c418e74e 100644
+index de89a32f52..1c418e74ef 100644
 --- a/drivers/net/can/mttcan/include/m_ttcan.h
 +++ b/drivers/net/can/mttcan/include/m_ttcan.h
 @@ -192,15 +192,6 @@ struct ttcanfd_frame {
@@ -195,7 +195,7 @@ index de89a32f5..1c418e74e 100644
  				enum ttcan_timestamp_source time_type);
 diff --git a/drivers/net/can/mttcan/include/m_ttcan_ivc.h b/drivers/net/can/mttcan/include/m_ttcan_ivc.h
 deleted file mode 100644
-index 31a422bb0..000000000
+index 31a422bb09..0000000000
 --- a/drivers/net/can/mttcan/include/m_ttcan_ivc.h
 +++ /dev/null
 @@ -1,22 +0,0 @@
@@ -222,7 +222,7 @@ index 31a422bb0..000000000
 -
 -#endif
 diff --git a/drivers/net/can/mttcan/include/m_ttcan_linux.h b/drivers/net/can/mttcan/include/m_ttcan_linux.h
-index 29613f76c..994fb4ee2 100644
+index 29613f76cb..994fb4ee24 100644
 --- a/drivers/net/can/mttcan/include/m_ttcan_linux.h
 +++ b/drivers/net/can/mttcan/include/m_ttcan_linux.h
 @@ -19,7 +19,6 @@
@@ -313,7 +313,7 @@ index 29613f76c..994fb4ee2 100644
  
  int mttcan_create_sys_files(struct device *dev);
 diff --git a/drivers/net/can/mttcan/include/m_ttcan_regdef.h b/drivers/net/can/mttcan/include/m_ttcan_regdef.h
-index 7a6707b94..d44b853e7 100644
+index 7a6707b94a..d44b853e7a 100644
 --- a/drivers/net/can/mttcan/include/m_ttcan_regdef.h
 +++ b/drivers/net/can/mttcan/include/m_ttcan_regdef.h
 @@ -855,22 +855,4 @@ struct mttcan_trig_mem_element {
@@ -340,7 +340,7 @@ index 7a6707b94..d44b853e7 100644
 -
  #endif /* M_TTCAN_REGDEF_H_ */
 diff --git a/drivers/net/can/mttcan/native/m_ttcan_linux.c b/drivers/net/can/mttcan/native/m_ttcan_linux.c
-index c9a3cf872..298ddc7b9 100644
+index c9a3cf872c..298ddc7b92 100644
 --- a/drivers/net/can/mttcan/native/m_ttcan_linux.c
 +++ b/drivers/net/can/mttcan/native/m_ttcan_linux.c
 @@ -1,7 +1,6 @@

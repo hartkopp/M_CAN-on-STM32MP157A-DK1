@@ -1,4 +1,4 @@
-From 3eed5b81ba8a6661d131887d983f7caf41b7f221 Mon Sep 17 00:00:00 2001
+From ea6bb267fea46ca09379da289427c5e4ee414955 Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Tue, 1 Dec 2026 18:14:43 +0000
 Subject: [PATCH 08/25] ARM: dts: stm32: stm32mp157a-dk1: use mttcan driver for
@@ -23,7 +23,7 @@ Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
  1 file changed, 26 insertions(+)
 
 diff --git a/arch/arm/boot/dts/st/stm32mp157a-dk1.dts b/arch/arm/boot/dts/st/stm32mp157a-dk1.dts
-index 8da9f2036..32ae5f2d0 100644
+index 8da9f20368..32ae5f2d04 100644
 --- a/arch/arm/boot/dts/st/stm32mp157a-dk1.dts
 +++ b/arch/arm/boot/dts/st/stm32mp157a-dk1.dts
 @@ -46,6 +46,32 @@ &m_can1 {

@@ -1,4 +1,4 @@
-From 2e2a62f0c2ef6458f9a4e90313ff55aed27b5cd7 Mon Sep 17 00:00:00 2001
+From 5a3b479e3195b4cb779ebe3be7d553bbf7eb63e1 Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Tue, 1 Dec 2026 18:14:10 +0000
 Subject: [PATCH 07/25] can: mttcan: add STM32MP15 support
@@ -34,7 +34,7 @@ Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
  3 files changed, 101 insertions(+), 15 deletions(-)
 
 diff --git a/drivers/net/can/mttcan/hal/m_ttcan.c b/drivers/net/can/mttcan/hal/m_ttcan.c
-index dc1e5d04b..edb774988 100644
+index dc1e5d04bb..edb7749884 100644
 --- a/drivers/net/can/mttcan/hal/m_ttcan.c
 +++ b/drivers/net/can/mttcan/hal/m_ttcan.c
 @@ -48,6 +48,10 @@ inline void ttcan_set_ok(struct ttcan_controller *ttcan)
@@ -59,7 +59,7 @@ index dc1e5d04b..edb774988 100644
  	val |= M_TTCAN_TIME_STAMP_OFFSET_SEL;
  	ttcan_xwrite32(ttcan, ADDR_M_TTCAN_TIME_STAMP, val);
 diff --git a/drivers/net/can/mttcan/include/m_ttcan_linux.h b/drivers/net/can/mttcan/include/m_ttcan_linux.h
-index 4af7a6134..29613f76c 100644
+index 4af7a61345..29613f76cb 100644
 --- a/drivers/net/can/mttcan/include/m_ttcan_linux.h
 +++ b/drivers/net/can/mttcan/include/m_ttcan_linux.h
 @@ -68,6 +68,11 @@ struct tegra_mttcan_soc_info {
@@ -75,7 +75,7 @@ index 4af7a6134..29613f76c 100644
  
  struct can_gpio {
 diff --git a/drivers/net/can/mttcan/native/m_ttcan_linux.c b/drivers/net/can/mttcan/native/m_ttcan_linux.c
-index 8105422d5..92f049c3d 100644
+index 8105422d5d..92f049c3dd 100644
 --- a/drivers/net/can/mttcan/native/m_ttcan_linux.c
 +++ b/drivers/net/can/mttcan/native/m_ttcan_linux.c
 @@ -202,6 +202,10 @@ static const struct tegra_mttcan_soc_info t186_mttcan_sinfo = {

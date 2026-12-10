@@ -1,4 +1,4 @@
-From 95f0f13c456c0c96fec9574c9285ddda68147b8f Mon Sep 17 00:00:00 2001
+From ce069b1453f21e1d0d2929472d536c0123f89f33 Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Tue, 1 Dec 2026 17:38:58 +0000
 Subject: [PATCH 03/25] can: mttcan: remove NVIDIA/Tegra platform dependencies
@@ -27,7 +27,7 @@ Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
  4 files changed, 6 insertions(+), 69 deletions(-)
 
 diff --git a/drivers/net/can/mttcan/hal/m_ttcan.c b/drivers/net/can/mttcan/hal/m_ttcan.c
-index 32377158b..171ef2b69 100644
+index 32377158be..171ef2b69f 100644
 --- a/drivers/net/can/mttcan/hal/m_ttcan.c
 +++ b/drivers/net/can/mttcan/hal/m_ttcan.c
 @@ -9,10 +9,6 @@
@@ -88,7 +88,7 @@ index 32377158b..171ef2b69 100644
  		if (ttcan->bt_config.fd_flags & CAN_FD_FLAG)
  			cccr_reg |= MTT_CCCR_FDOE_MASK;
 diff --git a/drivers/net/can/mttcan/include/m_ttcan.h b/drivers/net/can/mttcan/include/m_ttcan.h
-index 329a3666d..82822ef21 100644
+index 329a3666dd..82822ef215 100644
 --- a/drivers/net/can/mttcan/include/m_ttcan.h
 +++ b/drivers/net/can/mttcan/include/m_ttcan.h
 @@ -285,9 +285,6 @@ struct ttcan_controller {
@@ -102,7 +102,7 @@ index 329a3666d..82822ef21 100644
  	void __iomem *xbase;    /* extra registers are mapped */
  	void __iomem *mram_vbase;
 diff --git a/drivers/net/can/mttcan/include/m_ttcan_linux.h b/drivers/net/can/mttcan/include/m_ttcan_linux.h
-index fed9836f6..4af7a6134 100644
+index fed9836f67..4af7a61345 100644
 --- a/drivers/net/can/mttcan/include/m_ttcan_linux.h
 +++ b/drivers/net/can/mttcan/include/m_ttcan_linux.h
 @@ -30,14 +30,8 @@
@@ -122,7 +122,7 @@ index fed9836f6..4af7a6134 100644
  #include <asm/io.h>
  #include "m_ttcan_ivc.h"
 diff --git a/drivers/net/can/mttcan/native/m_ttcan_linux.c b/drivers/net/can/mttcan/native/m_ttcan_linux.c
-index c4ca36ff1..16170412c 100644
+index c4ca36ff13..16170412c7 100644
 --- a/drivers/net/can/mttcan/native/m_ttcan_linux.c
 +++ b/drivers/net/can/mttcan/native/m_ttcan_linux.c
 @@ -1,11 +1,8 @@

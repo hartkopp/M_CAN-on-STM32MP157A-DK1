@@ -1,4 +1,4 @@
-From bbe2108e84ba458a44037b0a471e8bce516fcb8d Mon Sep 17 00:00:00 2001
+From 2b670738758190f3c27a63afcf515fc1ad860890 Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Wed, 2 Dec 2026 10:46:00 +0000
 Subject: [PATCH 21/25] can: mttcan: define the message RAM layout and
@@ -46,7 +46,7 @@ Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
  5 files changed, 365 insertions(+), 810 deletions(-)
 
 diff --git a/drivers/net/can/mttcan/mttcan.h b/drivers/net/can/mttcan/mttcan.h
-index abc629152..d806b40d7 100644
+index abc629152e..d806b40d75 100644
 --- a/drivers/net/can/mttcan/mttcan.h
 +++ b/drivers/net/can/mttcan/mttcan.h
 @@ -36,7 +36,6 @@
@@ -315,7 +315,7 @@ index abc629152..d806b40d7 100644
 -u64 ttcan_read_ts_cntr(struct cyclecounter *ccnt);
  #endif
 diff --git a/drivers/net/can/mttcan/mttcan_core.c b/drivers/net/can/mttcan/mttcan_core.c
-index cc19cced1..d2db56e72 100644
+index cc19cced11..d2db56e725 100644
 --- a/drivers/net/can/mttcan/mttcan_core.c
 +++ b/drivers/net/can/mttcan/mttcan_core.c
 @@ -9,135 +9,59 @@
@@ -741,7 +741,7 @@ index cc19cced1..d2db56e72 100644
  		mttcan_start(ndev);
  
 diff --git a/drivers/net/can/mttcan/mttcan_hw.c b/drivers/net/can/mttcan/mttcan_hw.c
-index 35ea65cca..5008ef294 100644
+index 35ea65ccac..5008ef2946 100644
 --- a/drivers/net/can/mttcan/mttcan_hw.c
 +++ b/drivers/net/can/mttcan/mttcan_hw.c
 @@ -358,39 +358,6 @@ int ttcan_tx_req_pending(struct mttcan_priv *priv)
@@ -965,7 +965,7 @@ index 35ea65cca..5008ef294 100644
  {
  	struct mttcan_priv *priv = container_of(ccnt, struct mttcan_priv, cc);
 diff --git a/drivers/net/can/mttcan/mttcan_mram.c b/drivers/net/can/mttcan/mttcan_mram.c
-index f0bb8d707..29903681d 100644
+index f0bb8d707d..29903681d5 100644
 --- a/drivers/net/can/mttcan/mttcan_mram.c
 +++ b/drivers/net/can/mttcan/mttcan_mram.c
 @@ -194,269 +194,165 @@ int ttcan_write_tx_msg_ram(struct mttcan_priv *priv, u32 write_addrs,
@@ -1366,7 +1366,7 @@ index f0bb8d707..29903681d 100644
 +	frame->tstamp = 0;
  }
 diff --git a/drivers/net/can/mttcan/mttcan_tt.c b/drivers/net/can/mttcan/mttcan_tt.c
-index 0f9864cca..326f2c3ab 100644
+index 0f9864cca8..326f2c3ab7 100644
 --- a/drivers/net/can/mttcan/mttcan_tt.c
 +++ b/drivers/net/can/mttcan/mttcan_tt.c
 @@ -3,199 +3,100 @@

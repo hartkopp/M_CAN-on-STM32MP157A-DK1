@@ -1,4 +1,4 @@
-From 9f60bdc3b8e52dbdfc0be32cec86e0352b5ea4d2 Mon Sep 17 00:00:00 2001
+From 2a46874e762923e92bfed921589d20a04cb9d5eb Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Tue, 1 Dec 2026 20:44:22 +0000
 Subject: [PATCH 19/25] can: rx-offload: do not count echo frames as received
@@ -38,7 +38,7 @@ Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
  1 file changed, 29 insertions(+), 7 deletions(-)
 
 diff --git a/drivers/net/can/dev/rx-offload.c b/drivers/net/can/dev/rx-offload.c
-index 46e7b6db4..52d138865 100644
+index 46e7b6db4a..52d138865e 100644
 --- a/drivers/net/can/dev/rx-offload.c
 +++ b/drivers/net/can/dev/rx-offload.c
 @@ -10,6 +10,7 @@

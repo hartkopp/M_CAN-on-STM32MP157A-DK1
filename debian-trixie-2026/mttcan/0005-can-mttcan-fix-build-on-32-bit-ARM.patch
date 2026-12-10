@@ -1,4 +1,4 @@
-From adcf342e6aa8e3a83902f97a47a5d77263476dec Mon Sep 17 00:00:00 2001
+From bfe4770e29e07b8134eb6c32d858bc428edf0f43 Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Tue, 1 Dec 2026 17:41:01 +0000
 Subject: [PATCH 05/25] can: mttcan: fix build on 32 bit ARM
@@ -25,7 +25,7 @@ Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
  3 files changed, 17 insertions(+), 37 deletions(-)
 
 diff --git a/drivers/net/can/mttcan/hal/m_ttcan_ram.c b/drivers/net/can/mttcan/hal/m_ttcan_ram.c
-index 7513a0847..bfcb0d3cf 100644
+index 7513a08471..bfcb0d3cf3 100644
 --- a/drivers/net/can/mttcan/hal/m_ttcan_ram.c
 +++ b/drivers/net/can/mttcan/hal/m_ttcan_ram.c
 @@ -439,7 +439,7 @@ int ttcan_mesg_ram_config(struct ttcan_controller *ttcan,
@@ -38,7 +38,7 @@ index 7513a0847..bfcb0d3cf 100644
  		"\t| txefc_efsa  |0x%08x|\n\t| txbc_tbsa   |0x%08x|\n\t| tmc_tmsa    |0x%08x|\n"
  		"\t| mram size   |0x%08x|\n",
 diff --git a/drivers/net/can/mttcan/native/m_ttcan_linux.c b/drivers/net/can/mttcan/native/m_ttcan_linux.c
-index 142de0d18..38e60f4f6 100644
+index 142de0d18f..38e60f4f6d 100644
 --- a/drivers/net/can/mttcan/native/m_ttcan_linux.c
 +++ b/drivers/net/can/mttcan/native/m_ttcan_linux.c
 @@ -1,27 +1,15 @@
@@ -96,7 +96,7 @@ index 142de0d18..38e60f4f6 100644
  }
  
 diff --git a/drivers/net/can/mttcan/native/m_ttcan_sys.c b/drivers/net/can/mttcan/native/m_ttcan_sys.c
-index f2d10780f..1b6570e10 100644
+index f2d10780f6..1b6570e105 100644
 --- a/drivers/net/can/mttcan/native/m_ttcan_sys.c
 +++ b/drivers/net/can/mttcan/native/m_ttcan_sys.c
 @@ -3,11 +3,9 @@

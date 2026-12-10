@@ -1,4 +1,4 @@
-From 4eceebb28b689c4a71793fa2fb231671e6eaab2d Mon Sep 17 00:00:00 2001
+From c319d93b6b92729f77486930be5c3ae7fb30a510 Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Wed, 2 Dec 2026 10:46:01 +0000
 Subject: [PATCH 22/25] ARM: dts: stm32: stm32mp157a-dk1: remove the mttcan
@@ -14,7 +14,7 @@ Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
  1 file changed, 2 insertions(+), 19 deletions(-)
 
 diff --git a/arch/arm/boot/dts/st/stm32mp157a-dk1.dts b/arch/arm/boot/dts/st/stm32mp157a-dk1.dts
-index 32ae5f2d0..2ccabfa00 100644
+index 32ae5f2d04..2ccabfa004 100644
 --- a/arch/arm/boot/dts/st/stm32mp157a-dk1.dts
 +++ b/arch/arm/boot/dts/st/stm32mp157a-dk1.dts
 @@ -48,28 +48,11 @@ &m_can1 {

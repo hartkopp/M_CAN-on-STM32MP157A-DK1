@@ -1,4 +1,4 @@
-From 44a642ddcdcf6ad2e2a835b45420aaa16bfdae7b Mon Sep 17 00:00:00 2001
+From a4a5819375e2e1553f3203319f7ab2cda4a23aa9 Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Tue, 1 Dec 2026 20:01:30 +0000
 Subject: [PATCH 16/25] can: mttcan: handle TT interrupts on interrupt line 1
@@ -27,7 +27,7 @@ Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
  3 files changed, 75 insertions(+), 42 deletions(-)
 
 diff --git a/drivers/net/can/mttcan/mttcan.h b/drivers/net/can/mttcan/mttcan.h
-index 38f9b1e53..3e0a6e07c 100644
+index 38f9b1e53d..3e0a6e07cd 100644
 --- a/drivers/net/can/mttcan/mttcan.h
 +++ b/drivers/net/can/mttcan/mttcan.h
 @@ -49,6 +49,13 @@
@@ -62,7 +62,7 @@ index 38f9b1e53..3e0a6e07c 100644
  	unsigned long tx_obj_cancelled;
  };
 diff --git a/drivers/net/can/mttcan/mttcan_core.c b/drivers/net/can/mttcan/mttcan_core.c
-index ba2d387ca..bf95df6b8 100644
+index ba2d387ca7..bf95df6b8b 100644
 --- a/drivers/net/can/mttcan/mttcan_core.c
 +++ b/drivers/net/can/mttcan/mttcan_core.c
 @@ -20,7 +20,8 @@ static int mttcan_hw_init(struct mttcan_priv *priv)
@@ -217,7 +217,7 @@ index ba2d387ca..bf95df6b8 100644
  	SET_NETDEV_DEV(dev, &pdev->dev);
  
 diff --git a/drivers/net/can/mttcan/mttcan_intr.c b/drivers/net/can/mttcan/mttcan_intr.c
-index c2beb4198..72d394083 100644
+index c2beb4198b..72d3940832 100644
 --- a/drivers/net/can/mttcan/mttcan_intr.c
 +++ b/drivers/net/can/mttcan/mttcan_intr.c
 @@ -51,7 +51,11 @@ void ttcan_set_intrpts(struct ttcan_controller *ttcan, int enable)

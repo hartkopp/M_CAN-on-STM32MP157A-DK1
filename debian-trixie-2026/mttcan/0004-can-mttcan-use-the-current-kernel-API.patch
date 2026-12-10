@@ -1,4 +1,4 @@
-From 9703a8a605e5f65c992b3cc8ffd1f162c0afd318 Mon Sep 17 00:00:00 2001
+From 00d1b8eb8a1df1d8dee53db0fb3ea4533637a21d Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Tue, 1 Dec 2026 17:39:20 +0000
 Subject: [PATCH 04/25] can: mttcan: use the current kernel API
@@ -24,7 +24,7 @@ Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
  3 files changed, 31 deletions(-)
 
 diff --git a/drivers/net/can/mttcan/hal/m_ttcan.c b/drivers/net/can/mttcan/hal/m_ttcan.c
-index 171ef2b69..dc1e5d04b 100644
+index 171ef2b69f..dc1e5d04bb 100644
 --- a/drivers/net/can/mttcan/hal/m_ttcan.c
 +++ b/drivers/net/can/mttcan/hal/m_ttcan.c
 @@ -1003,11 +1003,7 @@ int ttcan_controller_init(struct ttcan_controller *ttcan, u32 irq_flag,
@@ -40,7 +40,7 @@ index 171ef2b69..dc1e5d04b 100644
  	struct mttcan_priv *priv = container_of(ccnt, struct mttcan_priv, cc);
  
 diff --git a/drivers/net/can/mttcan/include/m_ttcan.h b/drivers/net/can/mttcan/include/m_ttcan.h
-index 82822ef21..de89a32f5 100644
+index 82822ef215..de89a32f52 100644
 --- a/drivers/net/can/mttcan/include/m_ttcan.h
 +++ b/drivers/net/can/mttcan/include/m_ttcan.h
 @@ -556,9 +556,5 @@ int add_msg_controller_list(struct ttcan_controller *ttcan,
@@ -54,7 +54,7 @@ index 82822ef21..de89a32f5 100644
  #endif
 -#endif
 diff --git a/drivers/net/can/mttcan/native/m_ttcan_linux.c b/drivers/net/can/mttcan/native/m_ttcan_linux.c
-index 16170412c..142de0d18 100644
+index 16170412c7..142de0d18f 100644
 --- a/drivers/net/can/mttcan/native/m_ttcan_linux.c
 +++ b/drivers/net/can/mttcan/native/m_ttcan_linux.c
 @@ -982,11 +982,7 @@ static int mttcan_do_set_bittiming(struct net_device *dev)

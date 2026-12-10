@@ -1,4 +1,4 @@
-From b2a06065047d8e12ce09ebe40b240fd3cf7a3e8b Mon Sep 17 00:00:00 2001
+From 7d21cc881d98e818d33b199b525b1cb7bdeebd4c Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Wed, 2 Dec 2026 17:39:15 +0000
 Subject: [PATCH 25/25] can: bcm: add TX_TIMER_FORWARD for phase stable cyclic
@@ -36,7 +36,7 @@ Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
  3 files changed, 57 insertions(+), 16 deletions(-)
 
 diff --git a/Documentation/networking/can.rst b/Documentation/networking/can.rst
-index 51bc70748..82a70ffeb 100644
+index 51bc70748f..82a70ffeb5 100644
 --- a/Documentation/networking/can.rst
 +++ b/Documentation/networking/can.rst
 @@ -882,6 +882,11 @@ RX_RTR_FRAME:
@@ -68,7 +68,7 @@ index 51bc70748..82a70ffeb 100644
  Broadcast Manager message sequence transmission
  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 diff --git a/include/uapi/linux/can/bcm.h b/include/uapi/linux/can/bcm.h
-index f1e45f533..60ddd50ea 100644
+index f1e45f533a..60ddd50ea0 100644
 --- a/include/uapi/linux/can/bcm.h
 +++ b/include/uapi/linux/can/bcm.h
 @@ -101,5 +101,6 @@ enum {
@@ -79,7 +79,7 @@ index f1e45f533..60ddd50ea 100644
  
  #endif /* !_UAPI_CAN_BCM_H */
 diff --git a/net/can/bcm.c b/net/can/bcm.c
-index dc9e28904..c25ab532a 100644
+index dc9e289049..c25ab532af 100644
 --- a/net/can/bcm.c
 +++ b/net/can/bcm.c
 @@ -290,6 +290,9 @@ static int bcm_proc_show(struct seq_file *m, void *v)

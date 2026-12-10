@@ -1,4 +1,4 @@
-From 71c1de79024a8abc3f36f21afb737c23ee60757e Mon Sep 17 00:00:00 2001
+From aa9310bf3557bcc76ed1137a1f90c55b0b2579c6 Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Tue, 1 Dec 2026 20:02:23 +0000
 Subject: [PATCH 17/25] can: mttcan: merge the HAL controller struct into
@@ -26,7 +26,7 @@ Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
  7 files changed, 597 insertions(+), 627 deletions(-)
 
 diff --git a/drivers/net/can/mttcan/mttcan.h b/drivers/net/can/mttcan/mttcan.h
-index 3e0a6e07c..797668a5a 100644
+index 3e0a6e07cd..797668a5a4 100644
 --- a/drivers/net/can/mttcan/mttcan.h
 +++ b/drivers/net/can/mttcan/mttcan.h
 @@ -59,39 +59,6 @@
@@ -342,7 +342,7 @@ index 3e0a6e07c..797668a5a 100644
  u64 ttcan_read_ts_cntr(struct cyclecounter *ccnt);
  #endif
 diff --git a/drivers/net/can/mttcan/mttcan_core.c b/drivers/net/can/mttcan/mttcan_core.c
-index bf95df6b8..f7c5ea328 100644
+index bf95df6b8b..f7c5ea3281 100644
 --- a/drivers/net/can/mttcan/mttcan_core.c
 +++ b/drivers/net/can/mttcan/mttcan_core.c
 @@ -13,7 +13,6 @@ static int mttcan_hw_init(struct mttcan_priv *priv)
@@ -1047,7 +1047,7 @@ index bf95df6b8..f7c5ea328 100644
  
  	if (timeout <= 0)
 diff --git a/drivers/net/can/mttcan/mttcan_hw.c b/drivers/net/can/mttcan/mttcan_hw.c
-index 7ca447bda..d8f4ab498 100644
+index 7ca447bdac..d8f4ab498e 100644
 --- a/drivers/net/can/mttcan/mttcan_hw.c
 +++ b/drivers/net/can/mttcan/mttcan_hw.c
 @@ -9,12 +9,12 @@
@@ -1902,7 +1902,7 @@ index 7ca447bda..d8f4ab498 100644
 +	return ttcan_read32(priv, ADR_MTTCAN_TSCV);
  }
 diff --git a/drivers/net/can/mttcan/mttcan_intr.c b/drivers/net/can/mttcan/mttcan_intr.c
-index 72d394083..5ac388f5c 100644
+index 72d3940832..5ac388f5c6 100644
 --- a/drivers/net/can/mttcan/mttcan_intr.c
 +++ b/drivers/net/can/mttcan/mttcan_intr.c
 @@ -5,62 +5,62 @@
@@ -1997,7 +1997,7 @@ index 72d394083..5ac388f5c 100644
 +			priv->intr_enable_reg);
  }
 diff --git a/drivers/net/can/mttcan/mttcan_mram.c b/drivers/net/can/mttcan/mttcan_mram.c
-index e873cbcb9..f0bb8d707 100644
+index e873cbcb91..f0bb8d707d 100644
 --- a/drivers/net/can/mttcan/mttcan_mram.c
 +++ b/drivers/net/can/mttcan/mttcan_mram.c
 @@ -5,10 +5,10 @@
@@ -2323,7 +2323,7 @@ index e873cbcb9..f0bb8d707 100644
  	}
  }
 diff --git a/drivers/net/can/mttcan/mttcan_sysfs.c b/drivers/net/can/mttcan/mttcan_sysfs.c
-index f5ee4bf37..913193609 100644
+index f5ee4bf373..9131936090 100644
 --- a/drivers/net/can/mttcan/mttcan_sysfs.c
 +++ b/drivers/net/can/mttcan/mttcan_sysfs.c
 @@ -14,7 +14,7 @@ static ssize_t show_std_fltr(struct device *dev,
@@ -2730,7 +2730,7 @@ index f5ee4bf37..913193609 100644
  	return count;
  }
 diff --git a/drivers/net/can/mttcan/mttcan_tt.c b/drivers/net/can/mttcan/mttcan_tt.c
-index fd85e01f7..0f9864cca 100644
+index fd85e01f7e..0f9864cca8 100644
 --- a/drivers/net/can/mttcan/mttcan_tt.c
 +++ b/drivers/net/can/mttcan/mttcan_tt.c
 @@ -34,12 +34,12 @@ enum time_master_info {

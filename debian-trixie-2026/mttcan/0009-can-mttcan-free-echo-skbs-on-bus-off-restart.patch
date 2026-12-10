@@ -1,4 +1,4 @@
-From f654f777e7aea1ba4b418c89c85d4c4af393030f Mon Sep 17 00:00:00 2001
+From d76772b9b3de71a1cf48f7cc930a0bab84d3bbaa Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Tue, 1 Dec 2026 19:47:11 +0000
 Subject: [PATCH 09/25] can: mttcan: free echo skbs on bus-off restart
@@ -26,7 +26,7 @@ Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
  1 file changed, 25 insertions(+)
 
 diff --git a/drivers/net/can/mttcan/native/m_ttcan_linux.c b/drivers/net/can/mttcan/native/m_ttcan_linux.c
-index 92f049c3d..c9a3cf872 100644
+index 92f049c3dd..c9a3cf872c 100644
 --- a/drivers/net/can/mttcan/native/m_ttcan_linux.c
 +++ b/drivers/net/can/mttcan/native/m_ttcan_linux.c
 @@ -1070,6 +1070,27 @@ static void mttcan_timer_cb(struct timer_list *timer)

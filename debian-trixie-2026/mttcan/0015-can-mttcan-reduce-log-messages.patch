@@ -1,4 +1,4 @@
-From 3164754d54a381f66074bf8b5676c9e2c5b2fa47 Mon Sep 17 00:00:00 2001
+From ace6893f47ca2765d7c63046b45d0868ff159713 Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Tue, 1 Dec 2026 20:00:48 +0000
 Subject: [PATCH 15/25] can: mttcan: reduce log messages
@@ -17,7 +17,7 @@ Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
  1 file changed, 7 insertions(+), 9 deletions(-)
 
 diff --git a/drivers/net/can/mttcan/mttcan_core.c b/drivers/net/can/mttcan/mttcan_core.c
-index 9bcf1d6e8..ba2d387ca 100644
+index 9bcf1d6e89..ba2d387ca7 100644
 --- a/drivers/net/can/mttcan/mttcan_core.c
 +++ b/drivers/net/can/mttcan/mttcan_core.c
 @@ -601,7 +601,7 @@ static int mttcan_do_set_bittiming(struct net_device *dev)

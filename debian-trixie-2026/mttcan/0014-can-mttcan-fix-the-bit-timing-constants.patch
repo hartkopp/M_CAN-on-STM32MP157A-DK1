@@ -1,4 +1,4 @@
-From 9ab235643ca8a5903d297afc743d8acbaaa72d7f Mon Sep 17 00:00:00 2001
+From 7c36cea14f336dae2b29e9055ebf731edd900778 Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Tue, 1 Dec 2026 20:00:29 +0000
 Subject: [PATCH 14/25] can: mttcan: fix the bit timing constants
@@ -16,7 +16,7 @@ Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
  1 file changed, 11 insertions(+), 10 deletions(-)
 
 diff --git a/drivers/net/can/mttcan/mttcan_core.c b/drivers/net/can/mttcan/mttcan_core.c
-index 949b87889..9bcf1d6e8 100644
+index 949b878890..9bcf1d6e89 100644
 --- a/drivers/net/can/mttcan/mttcan_core.c
 +++ b/drivers/net/can/mttcan/mttcan_core.c
 @@ -142,27 +142,28 @@ static int mttcan_hw_reinit(const struct mttcan_priv *priv)

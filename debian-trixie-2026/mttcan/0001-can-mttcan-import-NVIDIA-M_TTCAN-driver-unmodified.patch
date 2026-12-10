@@ -1,4 +1,4 @@
-From 5e7743bbc001508a48b72e1f77fad550da9b74e5 Mon Sep 17 00:00:00 2001
+From e63914a5bb290cff506dd920f84130d149bf5a3d Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Tue, 1 Dec 2026 13:48:24 +0000
 Subject: [PATCH 01/25] can: mttcan: import NVIDIA M_TTCAN driver (unmodified)
@@ -52,7 +52,7 @@ Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
 
 diff --git a/drivers/net/can/mttcan/Makefile b/drivers/net/can/mttcan/Makefile
 new file mode 100644
-index 000000000..e8b0c525d
+index 0000000000..e8b0c525d1
 --- /dev/null
 +++ b/drivers/net/can/mttcan/Makefile
 @@ -0,0 +1,8 @@
@@ -66,7 +66,7 @@ index 000000000..e8b0c525d
 +mttcan-y += hal/m_ttcan_tt.o
 diff --git a/drivers/net/can/mttcan/hal/m_ttcan.c b/drivers/net/can/mttcan/hal/m_ttcan.c
 new file mode 100644
-index 000000000..32377158b
+index 0000000000..32377158be
 --- /dev/null
 +++ b/drivers/net/can/mttcan/hal/m_ttcan.c
 @@ -0,0 +1,1051 @@
@@ -1123,7 +1123,7 @@ index 000000000..32377158b
 +}
 diff --git a/drivers/net/can/mttcan/hal/m_ttcan_intr.c b/drivers/net/can/mttcan/hal/m_ttcan_intr.c
 new file mode 100644
-index 000000000..c3a1bc885
+index 0000000000..c3a1bc885e
 --- /dev/null
 +++ b/drivers/net/can/mttcan/hal/m_ttcan_intr.c
 @@ -0,0 +1,62 @@
@@ -1191,7 +1191,7 @@ index 000000000..c3a1bc885
 +}
 diff --git a/drivers/net/can/mttcan/hal/m_ttcan_list.c b/drivers/net/can/mttcan/hal/m_ttcan_list.c
 new file mode 100644
-index 000000000..cd228148d
+index 0000000000..cd228148d9
 --- /dev/null
 +++ b/drivers/net/can/mttcan/hal/m_ttcan_list.c
 @@ -0,0 +1,102 @@
@@ -1299,7 +1299,7 @@ index 000000000..cd228148d
 +}
 diff --git a/drivers/net/can/mttcan/hal/m_ttcan_ram.c b/drivers/net/can/mttcan/hal/m_ttcan_ram.c
 new file mode 100644
-index 000000000..7513a0847
+index 0000000000..7513a08471
 --- /dev/null
 +++ b/drivers/net/can/mttcan/hal/m_ttcan_ram.c
 @@ -0,0 +1,462 @@
@@ -1767,7 +1767,7 @@ index 000000000..7513a0847
 +}
 diff --git a/drivers/net/can/mttcan/hal/m_ttcan_tt.c b/drivers/net/can/mttcan/hal/m_ttcan_tt.c
 new file mode 100644
-index 000000000..4c13b1ff0
+index 0000000000..4c13b1ff07
 --- /dev/null
 +++ b/drivers/net/can/mttcan/hal/m_ttcan_tt.c
 @@ -0,0 +1,201 @@
@@ -1974,7 +1974,7 @@ index 000000000..4c13b1ff0
 +}
 diff --git a/drivers/net/can/mttcan/include/m_ttcan.h b/drivers/net/can/mttcan/include/m_ttcan.h
 new file mode 100644
-index 000000000..329a3666d
+index 0000000000..329a3666dd
 --- /dev/null
 +++ b/drivers/net/can/mttcan/include/m_ttcan.h
 @@ -0,0 +1,567 @@
@@ -2547,7 +2547,7 @@ index 000000000..329a3666d
 +#endif
 diff --git a/drivers/net/can/mttcan/include/m_ttcan_ivc.h b/drivers/net/can/mttcan/include/m_ttcan_ivc.h
 new file mode 100644
-index 000000000..31a422bb0
+index 0000000000..31a422bb09
 --- /dev/null
 +++ b/drivers/net/can/mttcan/include/m_ttcan_ivc.h
 @@ -0,0 +1,22 @@
@@ -2575,7 +2575,7 @@ index 000000000..31a422bb0
 +#endif
 diff --git a/drivers/net/can/mttcan/include/m_ttcan_linux.h b/drivers/net/can/mttcan/include/m_ttcan_linux.h
 new file mode 100644
-index 000000000..fed9836f6
+index 0000000000..fed9836f67
 --- /dev/null
 +++ b/drivers/net/can/mttcan/include/m_ttcan_linux.h
 @@ -0,0 +1,130 @@
@@ -2711,7 +2711,7 @@ index 000000000..fed9836f6
 +#endif
 diff --git a/drivers/net/can/mttcan/include/m_ttcan_regdef.h b/drivers/net/can/mttcan/include/m_ttcan_regdef.h
 new file mode 100644
-index 000000000..7a6707b94
+index 0000000000..7a6707b94a
 --- /dev/null
 +++ b/drivers/net/can/mttcan/include/m_ttcan_regdef.h
 @@ -0,0 +1,876 @@
@@ -3593,7 +3593,7 @@ index 000000000..7a6707b94
 +#endif /* M_TTCAN_REGDEF_H_ */
 diff --git a/drivers/net/can/mttcan/native/m_ttcan_linux.c b/drivers/net/can/mttcan/native/m_ttcan_linux.c
 new file mode 100644
-index 000000000..c4ca36ff1
+index 0000000000..c4ca36ff13
 --- /dev/null
 +++ b/drivers/net/can/mttcan/native/m_ttcan_linux.c
 @@ -0,0 +1,2040 @@
@@ -5639,7 +5639,7 @@ index 000000000..c4ca36ff1
 +MODULE_DESCRIPTION("Platform CAN bus driver for Bosch M_TTCAN controller");
 diff --git a/drivers/net/can/mttcan/native/m_ttcan_sys.c b/drivers/net/can/mttcan/native/m_ttcan_sys.c
 new file mode 100644
-index 000000000..f2d10780f
+index 0000000000..f2d10780f6
 --- /dev/null
 +++ b/drivers/net/can/mttcan/native/m_ttcan_sys.c
 @@ -0,0 +1,741 @@

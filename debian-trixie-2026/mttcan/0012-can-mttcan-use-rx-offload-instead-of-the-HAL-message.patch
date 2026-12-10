@@ -1,4 +1,4 @@
-From 2e5ed6627dc3c018a6eb7040d01576941eccbe23 Mon Sep 17 00:00:00 2001
+From 501381bd93cb2e7a1c2197e50919fba5da86c56e Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Tue, 1 Dec 2026 19:58:49 +0000
 Subject: [PATCH 12/25] can: mttcan: use rx-offload instead of the HAL message
@@ -42,7 +42,7 @@ Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
  delete mode 100644 drivers/net/can/mttcan/mttcan_list.c
 
 diff --git a/drivers/net/can/mttcan/Kconfig b/drivers/net/can/mttcan/Kconfig
-index 42bf2fba5..25d54ac4b 100644
+index 42bf2fba58..25d54ac4b7 100644
 --- a/drivers/net/can/mttcan/Kconfig
 +++ b/drivers/net/can/mttcan/Kconfig
 @@ -3,6 +3,7 @@ config CAN_MTTCAN
@@ -54,7 +54,7 @@ index 42bf2fba5..25d54ac4b 100644
  	  Say Y here if you want support for the Bosch M_TTCAN CAN controller
  	  including its time-triggered CAN (TTCAN, ISO 11898-4) extension.
 diff --git a/drivers/net/can/mttcan/Makefile b/drivers/net/can/mttcan/Makefile
-index 915f1f440..942ebe3ce 100644
+index 915f1f4407..942ebe3ce3 100644
 --- a/drivers/net/can/mttcan/Makefile
 +++ b/drivers/net/can/mttcan/Makefile
 @@ -4,4 +4,4 @@
@@ -64,7 +64,7 @@ index 915f1f440..942ebe3ce 100644
 -	    mttcan_list.o mttcan_mram.o mttcan_tt.o
 +	    mttcan_mram.o mttcan_tt.o
 diff --git a/drivers/net/can/mttcan/mttcan.h b/drivers/net/can/mttcan/mttcan.h
-index e056dede9..90e5431d9 100644
+index e056dede9f..90e5431d9c 100644
 --- a/drivers/net/can/mttcan/mttcan.h
 +++ b/drivers/net/can/mttcan/mttcan.h
 @@ -14,6 +14,7 @@
@@ -222,7 +222,7 @@ index e056dede9..90e5431d9 100644
  u64 ttcan_read_ts_cntr(struct cyclecounter *ccnt);
  #endif
 diff --git a/drivers/net/can/mttcan/mttcan_core.c b/drivers/net/can/mttcan/mttcan_core.c
-index 56d9f0271..29087d691 100644
+index 56d9f0271b..29087d691f 100644
 --- a/drivers/net/can/mttcan/mttcan_core.c
 +++ b/drivers/net/can/mttcan/mttcan_core.c
 @@ -15,10 +15,12 @@ static int mttcan_hw_init(struct mttcan_priv *priv)
@@ -1243,7 +1243,7 @@ index 56d9f0271..29087d691 100644
  
  	timer_delete_sync(&priv->timer);
 diff --git a/drivers/net/can/mttcan/mttcan_hw.c b/drivers/net/can/mttcan/mttcan_hw.c
-index 0d97e41f3..8b997cc02 100644
+index 0d97e41f34..8b997cc024 100644
 --- a/drivers/net/can/mttcan/mttcan_hw.c
 +++ b/drivers/net/can/mttcan/mttcan_hw.c
 @@ -526,246 +526,6 @@ int ttcan_tx_fifo_full(struct ttcan_controller *ttcan)
@@ -1495,7 +1495,7 @@ index 0d97e41f3..8b997cc02 100644
  {
 diff --git a/drivers/net/can/mttcan/mttcan_list.c b/drivers/net/can/mttcan/mttcan_list.c
 deleted file mode 100644
-index 972128079..000000000
+index 9721280795..0000000000
 --- a/drivers/net/can/mttcan/mttcan_list.c
 +++ /dev/null
 @@ -1,102 +0,0 @@

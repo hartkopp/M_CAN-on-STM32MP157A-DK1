@@ -1,4 +1,4 @@
-From 49795c656ad2b1f0370b373aba58c3fb024dc147 Mon Sep 17 00:00:00 2001
+From b5f9ba0cf22c909595f33e50e46a3ecc43ebfff2 Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Wed, 2 Dec 2026 10:42:24 +0000
 Subject: [PATCH 20/25] can: mttcan: remove the NVIDIA sysfs interface
@@ -34,7 +34,7 @@ Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
  delete mode 100644 drivers/net/can/mttcan/mttcan_sysfs.c
 
 diff --git a/drivers/net/can/mttcan/Makefile b/drivers/net/can/mttcan/Makefile
-index 942ebe3ce..508010ba5 100644
+index 942ebe3ce3..508010ba51 100644
 --- a/drivers/net/can/mttcan/Makefile
 +++ b/drivers/net/can/mttcan/Makefile
 @@ -3,5 +3,5 @@
@@ -46,7 +46,7 @@ index 942ebe3ce..508010ba5 100644
 +mttcan-y := mttcan_core.o mttcan_hw.o mttcan_intr.o mttcan_mram.o \
 +	    mttcan_tt.o
 diff --git a/drivers/net/can/mttcan/mttcan.h b/drivers/net/can/mttcan/mttcan.h
-index 797668a5a..abc629152 100644
+index 797668a5a4..abc629152e 100644
 --- a/drivers/net/can/mttcan/mttcan.h
 +++ b/drivers/net/can/mttcan/mttcan.h
 @@ -59,9 +59,6 @@
@@ -90,7 +90,7 @@ index 797668a5a..abc629152 100644
  	unsigned long tx_object;
  	unsigned long tx_obj_cancelled;
 diff --git a/drivers/net/can/mttcan/mttcan_core.c b/drivers/net/can/mttcan/mttcan_core.c
-index 6f7a0ee14..cc19cced1 100644
+index 6f7a0ee145..cc19cced11 100644
 --- a/drivers/net/can/mttcan/mttcan_core.c
 +++ b/drivers/net/can/mttcan/mttcan_core.c
 @@ -1366,10 +1366,6 @@ static int mttcan_probe(struct platform_device *pdev)
@@ -122,7 +122,7 @@ index 6f7a0ee14..cc19cced1 100644
  	mttcan_unprepare_clock(priv);
  	platform_set_drvdata(pdev, NULL);
 diff --git a/drivers/net/can/mttcan/mttcan_hw.c b/drivers/net/can/mttcan/mttcan_hw.c
-index d8f4ab498..35ea65cca 100644
+index d8f4ab498e..35ea65ccac 100644
 --- a/drivers/net/can/mttcan/mttcan_hw.c
 +++ b/drivers/net/can/mttcan/mttcan_hw.c
 @@ -299,8 +299,6 @@ int ttcan_set_bitrate(struct mttcan_priv *priv)
@@ -136,7 +136,7 @@ index d8f4ab498..35ea65cca 100644
  		dbtp_reg |= ((priv->bt_config.data.phase_seg1 +
 diff --git a/drivers/net/can/mttcan/mttcan_sysfs.c b/drivers/net/can/mttcan/mttcan_sysfs.c
 deleted file mode 100644
-index 913193609..000000000
+index 9131936090..0000000000
 --- a/drivers/net/can/mttcan/mttcan_sysfs.c
 +++ /dev/null
 @@ -1,731 +0,0 @@

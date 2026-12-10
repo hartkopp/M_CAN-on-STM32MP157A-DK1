@@ -1,4 +1,4 @@
-From 39025c17d9078216ac57abc1e8a4dfe1413a0b20 Mon Sep 17 00:00:00 2001
+From ba779b6b0ac942edce71cea623a37188f8598332 Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Tue, 1 Dec 2026 19:54:50 +0000
 Subject: [PATCH 11/25] can: mttcan: flatten the source directory structure
@@ -46,7 +46,7 @@ Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
  rename drivers/net/can/mttcan/{hal/m_ttcan_tt.c => mttcan_tt.c} (99%)
 
 diff --git a/drivers/net/can/mttcan/Makefile b/drivers/net/can/mttcan/Makefile
-index 2eb9ef5f9..915f1f440 100644
+index 2eb9ef5f91..915f1f4407 100644
 --- a/drivers/net/can/mttcan/Makefile
 +++ b/drivers/net/can/mttcan/Makefile
 @@ -3,6 +3,5 @@
@@ -60,7 +60,7 @@ index 2eb9ef5f9..915f1f440 100644
 +	    mttcan_list.o mttcan_mram.o mttcan_tt.o
 diff --git a/drivers/net/can/mttcan/include/m_ttcan_linux.h b/drivers/net/can/mttcan/include/m_ttcan_linux.h
 deleted file mode 100644
-index 994fb4ee2..000000000
+index 994fb4ee24..0000000000
 --- a/drivers/net/can/mttcan/include/m_ttcan_linux.h
 +++ /dev/null
 @@ -1,94 +0,0 @@
@@ -162,7 +162,7 @@ diff --git a/drivers/net/can/mttcan/include/m_ttcan.h b/drivers/net/can/mttcan/m
 similarity index 85%
 rename from drivers/net/can/mttcan/include/m_ttcan.h
 rename to drivers/net/can/mttcan/mttcan.h
-index 1c418e74e..e056dede9 100644
+index 1c418e74ef..e056dede9f 100644
 --- a/drivers/net/can/mttcan/include/m_ttcan.h
 +++ b/drivers/net/can/mttcan/mttcan.h
 @@ -3,11 +3,96 @@
@@ -270,7 +270,7 @@ diff --git a/drivers/net/can/mttcan/native/m_ttcan_linux.c b/drivers/net/can/mtt
 similarity index 99%
 rename from drivers/net/can/mttcan/native/m_ttcan_linux.c
 rename to drivers/net/can/mttcan/mttcan_core.c
-index 298ddc7b9..56d9f0271 100644
+index 298ddc7b92..56d9f0271b 100644
 --- a/drivers/net/can/mttcan/native/m_ttcan_linux.c
 +++ b/drivers/net/can/mttcan/mttcan_core.c
 @@ -4,7 +4,7 @@
@@ -286,7 +286,7 @@ diff --git a/drivers/net/can/mttcan/hal/m_ttcan.c b/drivers/net/can/mttcan/mttca
 similarity index 99%
 rename from drivers/net/can/mttcan/hal/m_ttcan.c
 rename to drivers/net/can/mttcan/mttcan_hw.c
-index cdfe28d0d..0d97e41f3 100644
+index cdfe28d0de..0d97e41f34 100644
 --- a/drivers/net/can/mttcan/hal/m_ttcan.c
 +++ b/drivers/net/can/mttcan/mttcan_hw.c
 @@ -3,7 +3,7 @@
@@ -302,7 +302,7 @@ diff --git a/drivers/net/can/mttcan/hal/m_ttcan_intr.c b/drivers/net/can/mttcan/
 similarity index 97%
 rename from drivers/net/can/mttcan/hal/m_ttcan_intr.c
 rename to drivers/net/can/mttcan/mttcan_intr.c
-index c3a1bc885..c2beb4198 100644
+index c3a1bc885e..c2beb4198b 100644
 --- a/drivers/net/can/mttcan/hal/m_ttcan_intr.c
 +++ b/drivers/net/can/mttcan/mttcan_intr.c
 @@ -3,7 +3,7 @@
@@ -318,7 +318,7 @@ diff --git a/drivers/net/can/mttcan/hal/m_ttcan_list.c b/drivers/net/can/mttcan/
 similarity index 98%
 rename from drivers/net/can/mttcan/hal/m_ttcan_list.c
 rename to drivers/net/can/mttcan/mttcan_list.c
-index cd228148d..972128079 100644
+index cd228148d9..9721280795 100644
 --- a/drivers/net/can/mttcan/hal/m_ttcan_list.c
 +++ b/drivers/net/can/mttcan/mttcan_list.c
 @@ -3,7 +3,7 @@
@@ -334,7 +334,7 @@ diff --git a/drivers/net/can/mttcan/hal/m_ttcan_ram.c b/drivers/net/can/mttcan/m
 similarity index 99%
 rename from drivers/net/can/mttcan/hal/m_ttcan_ram.c
 rename to drivers/net/can/mttcan/mttcan_mram.c
-index bfcb0d3cf..e873cbcb9 100644
+index bfcb0d3cf3..e873cbcb91 100644
 --- a/drivers/net/can/mttcan/hal/m_ttcan_ram.c
 +++ b/drivers/net/can/mttcan/mttcan_mram.c
 @@ -3,7 +3,7 @@
@@ -350,7 +350,7 @@ diff --git a/drivers/net/can/mttcan/include/m_ttcan_regdef.h b/drivers/net/can/m
 similarity index 99%
 rename from drivers/net/can/mttcan/include/m_ttcan_regdef.h
 rename to drivers/net/can/mttcan/mttcan_regs.h
-index d44b853e7..1592cc7c7 100644
+index d44b853e7a..1592cc7c79 100644
 --- a/drivers/net/can/mttcan/include/m_ttcan_regdef.h
 +++ b/drivers/net/can/mttcan/mttcan_regs.h
 @@ -3,8 +3,8 @@
@@ -374,7 +374,7 @@ diff --git a/drivers/net/can/mttcan/native/m_ttcan_sys.c b/drivers/net/can/mttca
 similarity index 99%
 rename from drivers/net/can/mttcan/native/m_ttcan_sys.c
 rename to drivers/net/can/mttcan/mttcan_sysfs.c
-index 1b6570e10..f5ee4bf37 100644
+index 1b6570e105..f5ee4bf373 100644
 --- a/drivers/net/can/mttcan/native/m_ttcan_sys.c
 +++ b/drivers/net/can/mttcan/mttcan_sysfs.c
 @@ -5,7 +5,7 @@
@@ -390,7 +390,7 @@ diff --git a/drivers/net/can/mttcan/hal/m_ttcan_tt.c b/drivers/net/can/mttcan/mt
 similarity index 99%
 rename from drivers/net/can/mttcan/hal/m_ttcan_tt.c
 rename to drivers/net/can/mttcan/mttcan_tt.c
-index 4c13b1ff0..fd85e01f7 100644
+index 4c13b1ff07..fd85e01f7e 100644
 --- a/drivers/net/can/mttcan/hal/m_ttcan_tt.c
 +++ b/drivers/net/can/mttcan/mttcan_tt.c
 @@ -3,7 +3,7 @@
