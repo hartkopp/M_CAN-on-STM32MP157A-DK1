@@ -1,4 +1,4 @@
-From 45d728a7b4ea7deb15d9985635d2e3ac1936ea6b Mon Sep 17 00:00:00 2001
+From 2ad8d2537bb68bc77b92a0782ab612261c531647 Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Wed, 2 Dec 2026 17:39:15 +0000
 Subject: [PATCH 25/25] can: bcm: add TX_TIMER_FORWARD for phase stable cyclic
@@ -31,8 +31,8 @@ Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
 ---
  Documentation/networking/can.rst | 14 +++++++++
  include/uapi/linux/can/bcm.h     |  1 +
- net/can/bcm.c                    | 52 ++++++++++++++++++++++----------
- 3 files changed, 51 insertions(+), 16 deletions(-)
+ net/can/bcm.c                    | 50 ++++++++++++++++++++++----------
+ 3 files changed, 49 insertions(+), 16 deletions(-)
 
 diff --git a/Documentation/networking/can.rst b/Documentation/networking/can.rst
 index 51bc70748f..82a70ffeb5 100644
@@ -78,17 +78,15 @@ index f1e45f533a..60ddd50ea0 100644
  
  #endif /* !_UAPI_CAN_BCM_H */
 diff --git a/net/can/bcm.c b/net/can/bcm.c
-index dc9e289049..2d469e0c10 100644
+index dc9e289049..6ebf18c329 100644
 --- a/net/can/bcm.c
 +++ b/net/can/bcm.c
-@@ -475,31 +475,39 @@ static void bcm_send_to_user(struct bcm_op *op, struct bcm_msg_head *head,
+@@ -475,31 +475,37 @@ static void bcm_send_to_user(struct bcm_op *op, struct bcm_msg_head *head,
  	}
  }
  
 -static bool bcm_tx_set_expiry(struct bcm_op *op, struct hrtimer *hrt)
-+/* bcm_tx_get_ival - get the current interval (ival1 while count > 0) and
-+ * the TX_TIMER_FORWARD setting under the same lock
-+ */
++/* bcm_tx_get_ival - get interval and TX_TIMER_FORWARD under bcm_tx_lock */
 +static bool bcm_tx_get_ival(struct bcm_op *op, ktime_t *ival, bool *forward)
  {
 -	ktime_t ival;
@@ -134,7 +132,7 @@ index dc9e289049..2d469e0c10 100644
  }
  
  /* bcm_tx_timeout_handler - performs cyclic CAN frame transmissions */
-@@ -507,7 +515,8 @@ static enum hrtimer_restart bcm_tx_timeout_handler(struct hrtimer *hrtimer)
+@@ -507,7 +513,8 @@ static enum hrtimer_restart bcm_tx_timeout_handler(struct hrtimer *hrtimer)
  {
  	struct bcm_op *op = container_of(hrtimer, struct bcm_op, timer);
  	struct bcm_msg_head msg_head;
@@ -144,7 +142,7 @@ index dc9e289049..2d469e0c10 100644
  
  	/* snapshot kt_ival1/kt_ival2/count under lock to avoid torn
  	 * ktime_t reads racing with concurrent bcm_tx_setup() updates
-@@ -551,8 +560,19 @@ static enum hrtimer_restart bcm_tx_timeout_handler(struct hrtimer *hrtimer)
+@@ -551,8 +558,19 @@ static enum hrtimer_restart bcm_tx_timeout_handler(struct hrtimer *hrtimer)
  		bcm_can_tx(op, NULL);
  	}
  
