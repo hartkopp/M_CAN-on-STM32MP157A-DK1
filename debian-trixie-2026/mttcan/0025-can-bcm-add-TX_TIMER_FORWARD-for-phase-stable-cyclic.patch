@@ -1,4 +1,4 @@
-From 7d21cc881d98e818d33b199b525b1cb7bdeebd4c Mon Sep 17 00:00:00 2001
+From ea7c9f33325a676da21d460e8ed43994b105eb2a Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Wed, 2 Dec 2026 17:39:15 +0000
 Subject: [PATCH 25/25] can: bcm: add TX_TIMER_FORWARD for phase stable cyclic
@@ -30,10 +30,10 @@ with "fwd" in /proc/net/can-bcm/.
 
 Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
 ---
- Documentation/networking/can.rst | 14 ++++++++
+ Documentation/networking/can.rst | 14 +++++++++
  include/uapi/linux/can/bcm.h     |  1 +
- net/can/bcm.c                    | 58 +++++++++++++++++++++++---------
- 3 files changed, 57 insertions(+), 16 deletions(-)
+ net/can/bcm.c                    | 51 ++++++++++++++++++++++----------
+ 3 files changed, 50 insertions(+), 16 deletions(-)
 
 diff --git a/Documentation/networking/can.rst b/Documentation/networking/can.rst
 index 51bc70748f..82a70ffeb5 100644
@@ -79,7 +79,7 @@ index f1e45f533a..60ddd50ea0 100644
  
  #endif /* !_UAPI_CAN_BCM_H */
 diff --git a/net/can/bcm.c b/net/can/bcm.c
-index dc9e289049..c25ab532af 100644
+index dc9e289049..9e27d33bae 100644
 --- a/net/can/bcm.c
 +++ b/net/can/bcm.c
 @@ -290,6 +290,9 @@ static int bcm_proc_show(struct seq_file *m, void *v)
@@ -158,7 +158,7 @@ index dc9e289049..c25ab532af 100644
  	spin_unlock_bh(&op->bcm_tx_lock);
  
  	if (tx_ival1) {
-@@ -551,8 +559,26 @@ static enum hrtimer_restart bcm_tx_timeout_handler(struct hrtimer *hrtimer)
+@@ -551,8 +559,19 @@ static enum hrtimer_restart bcm_tx_timeout_handler(struct hrtimer *hrtimer)
  		bcm_can_tx(op, NULL);
  	}
  
@@ -167,21 +167,14 @@ index dc9e289049..c25ab532af 100644
 +	if (!bcm_tx_get_ival(op, &ival))
 +		return HRTIMER_NORESTART;
 +
-+	if (forward) {
-+		/* TX_TIMER_FORWARD: advance the expiry from the previous
-+		 * expiry: the latency of the timer callback and the time for
-+		 * the transmission do not add up from period to period.
-+		 * hrtimer_forward_now() always returns an expiry in the
-+		 * future: when the callback is delayed by more than one
-+		 * interval (or the interval is shorter than the timer
-+		 * resolution) the missed periods are skipped instead of being
-+		 * sent as a burst.
-+		 */
++	/* TX_TIMER_FORWARD: next expiry from the previous expiry (no drift by
++	 * callback latency), missed periods are skipped, not sent as a burst.
++	 * Default: next expiry relative to the current time.
++	 */
++	if (forward)
 +		hrtimer_forward_now(hrtimer, ival);
-+	} else {
-+		/* the next expiry is relative to the current time */
++	else
 +		hrtimer_set_expires(hrtimer, ktime_add(ktime_get(), ival));
-+	}
 +
 +	return HRTIMER_RESTART;
  }
