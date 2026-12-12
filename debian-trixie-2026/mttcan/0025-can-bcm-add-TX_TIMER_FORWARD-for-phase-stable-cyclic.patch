@@ -1,4 +1,4 @@
-From ea7c9f33325a676da21d460e8ed43994b105eb2a Mon Sep 17 00:00:00 2001
+From 86418da3f379c2188c6e1f657d9657f12b846fbf Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Wed, 2 Dec 2026 17:39:15 +0000
 Subject: [PATCH 25/25] can: bcm: add TX_TIMER_FORWARD for phase stable cyclic
@@ -30,10 +30,10 @@ with "fwd" in /proc/net/can-bcm/.
 
 Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
 ---
- Documentation/networking/can.rst | 14 +++++++++
+ Documentation/networking/can.rst | 14 ++++++++
  include/uapi/linux/can/bcm.h     |  1 +
- net/can/bcm.c                    | 51 ++++++++++++++++++++++----------
- 3 files changed, 50 insertions(+), 16 deletions(-)
+ net/can/bcm.c                    | 62 ++++++++++++++++++++++----------
+ 3 files changed, 59 insertions(+), 18 deletions(-)
 
 diff --git a/Documentation/networking/can.rst b/Documentation/networking/can.rst
 index 51bc70748f..82a70ffeb5 100644
@@ -79,26 +79,43 @@ index f1e45f533a..60ddd50ea0 100644
  
  #endif /* !_UAPI_CAN_BCM_H */
 diff --git a/net/can/bcm.c b/net/can/bcm.c
-index dc9e289049..9e27d33bae 100644
+index dc9e289049..c88f965e71 100644
 --- a/net/can/bcm.c
 +++ b/net/can/bcm.c
-@@ -290,6 +290,9 @@ static int bcm_proc_show(struct seq_file *m, void *v)
+@@ -273,11 +273,13 @@ static int bcm_proc_show(struct seq_file *m, void *v)
+ 	}
+ 
+ 	list_for_each_entry_rcu(op, &bo->tx_ops, list) {
++		/* op->flags may be updated concurrently by bcm_tx_setup() */
++		u32 flags = READ_ONCE(op->flags);
+ 
+ 		seq_printf(m, "tx_op: %03X %s ", op->can_id,
+ 			   bcm_proc_getifname(net, ifname, op->ifindex));
+ 
+-		if (op->flags & CAN_FD_FRAME)
++		if (flags & CAN_FD_FRAME)
+ 			seq_printf(m, "(%u) ", op->nframes);
+ 		else
+ 			seq_printf(m, "[%u] ", op->nframes);
+@@ -290,6 +292,9 @@ static int bcm_proc_show(struct seq_file *m, void *v)
  			seq_printf(m, "t2=%lld ",
  				   (long long)ktime_to_us(op->kt_ival2));
  
-+		if (op->flags & TX_TIMER_FORWARD)
++		if (flags & TX_TIMER_FORWARD)
 +			seq_puts(m, "fwd ");
 +
  		seq_printf(m, "# sent %ld\n",
  			   atomic_long_read(&op->frames_abs));
  	}
-@@ -475,31 +478,34 @@ static void bcm_send_to_user(struct bcm_op *op, struct bcm_msg_head *head,
+@@ -475,31 +480,39 @@ static void bcm_send_to_user(struct bcm_op *op, struct bcm_msg_head *head,
  	}
  }
  
 -static bool bcm_tx_set_expiry(struct bcm_op *op, struct hrtimer *hrt)
-+/* bcm_tx_get_ival - get the current interval (ival1 while count > 0) */
-+static bool bcm_tx_get_ival(struct bcm_op *op, ktime_t *ival)
++/* bcm_tx_get_ival - get the current interval (ival1 while count > 0) and
++ * the TX_TIMER_FORWARD setting under the same lock
++ */
++static bool bcm_tx_get_ival(struct bcm_op *op, ktime_t *ival, bool *forward)
  {
 -	ktime_t ival;
 +	bool ret = true;
@@ -118,6 +135,8 @@ index dc9e289049..9e27d33bae 100644
 +		*ival = op->kt_ival2;
 +	else
 +		ret = false;
++
++	*forward = op->flags & TX_TIMER_FORWARD;
  
  	spin_unlock_bh(&op->bcm_tx_lock);
  
@@ -131,8 +150,9 @@ index dc9e289049..9e27d33bae 100644
 -	if (bcm_tx_set_expiry(op, &op->timer))
 -		hrtimer_start_expires(&op->timer, HRTIMER_MODE_ABS_SOFT);
 +	ktime_t ival;
++	bool forward;
 +
-+	if (!bcm_tx_get_ival(op, &ival))
++	if (!bcm_tx_get_ival(op, &ival, &forward))
 +		return;
 +
 +	hrtimer_set_expires(&op->timer, ktime_add(ktime_get(), ival));
@@ -140,7 +160,7 @@ index dc9e289049..9e27d33bae 100644
  }
  
  /* bcm_tx_timeout_handler - performs cyclic CAN frame transmissions */
-@@ -507,7 +513,8 @@ static enum hrtimer_restart bcm_tx_timeout_handler(struct hrtimer *hrtimer)
+@@ -507,7 +520,8 @@ static enum hrtimer_restart bcm_tx_timeout_handler(struct hrtimer *hrtimer)
  {
  	struct bcm_op *op = container_of(hrtimer, struct bcm_op, timer);
  	struct bcm_msg_head msg_head;
@@ -150,21 +170,13 @@ index dc9e289049..9e27d33bae 100644
  
  	/* snapshot kt_ival1/kt_ival2/count under lock to avoid torn
  	 * ktime_t reads racing with concurrent bcm_tx_setup() updates
-@@ -515,6 +522,7 @@ static enum hrtimer_restart bcm_tx_timeout_handler(struct hrtimer *hrtimer)
- 	spin_lock_bh(&op->bcm_tx_lock);
- 	tx_ival1 = op->kt_ival1 && (op->count > 0);
- 	tx_ival2 = !!op->kt_ival2;
-+	forward = op->flags & TX_TIMER_FORWARD;
- 	spin_unlock_bh(&op->bcm_tx_lock);
- 
- 	if (tx_ival1) {
-@@ -551,8 +559,19 @@ static enum hrtimer_restart bcm_tx_timeout_handler(struct hrtimer *hrtimer)
+@@ -551,8 +565,19 @@ static enum hrtimer_restart bcm_tx_timeout_handler(struct hrtimer *hrtimer)
  		bcm_can_tx(op, NULL);
  	}
  
 -	return bcm_tx_set_expiry(op, &op->timer) ?
 -		HRTIMER_RESTART : HRTIMER_NORESTART;
-+	if (!bcm_tx_get_ival(op, &ival))
++	if (!bcm_tx_get_ival(op, &ival, &forward))
 +		return HRTIMER_NORESTART;
 +
 +	/* TX_TIMER_FORWARD: next expiry from the previous expiry (no drift by
@@ -180,6 +192,16 @@ index dc9e289049..9e27d33bae 100644
  }
  
  /*
+@@ -1141,7 +1166,8 @@ static int bcm_tx_setup(struct bcm_msg_head *msg_head, struct msghdr *msg,
+ 		/* update CAN frames content */
+ 		memcpy(op->frames, new_frames, msg_head->nframes * op->cfsiz);
+ 
+-		op->flags = msg_head->flags;
++		/* lockless reader in bcm_proc_show() */
++		WRITE_ONCE(op->flags, msg_head->flags);
+ 
+ 		if (op->nframes != msg_head->nframes ||
+ 		    op->flags & TX_RESET_MULTI_IDX) {
 -- 
 2.43.0
 
