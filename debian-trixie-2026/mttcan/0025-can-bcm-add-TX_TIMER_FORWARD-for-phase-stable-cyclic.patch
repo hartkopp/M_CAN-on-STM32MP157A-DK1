@@ -1,4 +1,4 @@
-From 2ad8d2537bb68bc77b92a0782ab612261c531647 Mon Sep 17 00:00:00 2001
+From dc58ac1376e62fb6957e0df9eddec9954638521f Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Wed, 2 Dec 2026 17:39:15 +0000
 Subject: [PATCH 25/25] can: bcm: add TX_TIMER_FORWARD for phase stable cyclic
