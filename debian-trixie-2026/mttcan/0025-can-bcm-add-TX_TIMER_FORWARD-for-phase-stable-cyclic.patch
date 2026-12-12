@@ -1,4 +1,4 @@
-From 86418da3f379c2188c6e1f657d9657f12b846fbf Mon Sep 17 00:00:00 2001
+From 02e6187905831c557758ded15cbd2a0dbf243b3f Mon Sep 17 00:00:00 2001
 From: Oliver Hartkopp <socketcan@hartkopp.net>
 Date: Wed, 2 Dec 2026 17:39:15 +0000
 Subject: [PATCH 25/25] can: bcm: add TX_TIMER_FORWARD for phase stable cyclic
@@ -30,10 +30,10 @@ with "fwd" in /proc/net/can-bcm/.
 
 Signed-off-by: Oliver Hartkopp <socketcan@hartkopp.net>
 ---
- Documentation/networking/can.rst | 14 ++++++++
+ Documentation/networking/can.rst | 14 +++++++
  include/uapi/linux/can/bcm.h     |  1 +
- net/can/bcm.c                    | 62 ++++++++++++++++++++++----------
- 3 files changed, 59 insertions(+), 18 deletions(-)
+ net/can/bcm.c                    | 64 ++++++++++++++++++++++----------
+ 3 files changed, 60 insertions(+), 19 deletions(-)
 
 diff --git a/Documentation/networking/can.rst b/Documentation/networking/can.rst
 index 51bc70748f..82a70ffeb5 100644
@@ -79,7 +79,7 @@ index f1e45f533a..60ddd50ea0 100644
  
  #endif /* !_UAPI_CAN_BCM_H */
 diff --git a/net/can/bcm.c b/net/can/bcm.c
-index dc9e289049..c88f965e71 100644
+index dc9e289049..190e99a870 100644
 --- a/net/can/bcm.c
 +++ b/net/can/bcm.c
 @@ -273,11 +273,13 @@ static int bcm_proc_show(struct seq_file *m, void *v)
@@ -202,6 +202,15 @@ index dc9e289049..c88f965e71 100644
  
  		if (op->nframes != msg_head->nframes ||
  		    op->flags & TX_RESET_MULTI_IDX) {
+@@ -1247,7 +1273,7 @@ static int bcm_tx_setup(struct bcm_msg_head *msg_head, struct msghdr *msg,
+ 	if (op->flags & STARTTIMER) {
+ 		hrtimer_cancel(&op->timer);
+ 		/* spec: send CAN frame when starting timer */
+-		op->flags |= TX_ANNOUNCE;
++		WRITE_ONCE(op->flags, op->flags | TX_ANNOUNCE);
+ 	}
+ 
+ 	/* add this bcm_op to the list of the tx_ops? */
 -- 
 2.43.0
 
